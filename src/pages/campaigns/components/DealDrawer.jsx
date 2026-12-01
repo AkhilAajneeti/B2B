@@ -309,6 +309,11 @@ const DealDrawer = ({
       await onUpdate(deal.id, {
         sendWhatsappNotification: !!formData.sendWhatsappNotification,
       });
+    } catch (err) {
+      // onUpdate now rejects on failure so callers can react. The parent has
+      // already shown the message, so this only needs to stop the rejection
+      // from escaping as an unhandled promise.
+      console.error("Saving the WhatsApp setting failed", err);
     } finally {
       setSavingWhatsapp(false);
     }
@@ -316,6 +321,115 @@ const DealDrawer = ({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    const isAdd = mode === "add";
+
+    /* ------------------------------------------------------------------
+     * Distribution-owned fields.
+     *
+     * `collaboratorsIds` holds the ACTIVE members. `configuration` holds an
+     * "id:name:count" row for EVERYONE the campaign knows about — a row with
+     * no matching id in collaboratorsIds is a PAUSED member, which is exactly
+     * how their lead count survives being paused (see utils/distribution).
+     *
+     * This form used to hand-build both from its own state, which destroyed
+     * data it had never shown the user:
+     *
+     *   1. `configuration` was rebuilt from the active ids alone, so every
+     *      paused member's row was dropped and they disappeared from the
+     *      campaign entirely.
+     *   2. When the drawer had only a LIST ROW to hydrate from (the detail
+     *      request had not landed yet) the form held no collaborator data, so
+     *      saving wrote `collaboratorsIds: null` and `configuration: ""` and
+     *      wiped the whole distribution setup.
+     *
+     * Both are now avoided by sending these fields only when we genuinely
+     * have them, and by merging rather than replacing. EspoCRM treats a PUT
+     * as a partial update, so a field left OUT of the payload keeps its
+     * stored value — that is what makes omission the safe choice.
+     * ------------------------------------------------------------------ */
+    const activeIds = Array.isArray(formData.collaboratorsIds)
+      ? formData.collaboratorsIds.filter(Boolean)
+      : [];
+    const editedById = new Map(
+      (formData.configurationItems || [])
+        .filter((i) => i?.id)
+        .map((i) => [i.id, i]),
+    );
+
+    // Original rows first, so row order stays stable in the distribution
+    // panel (it renders in `configuration` order, and a row that moves when
+    // you touch it is unusable). An active member keeps the count just edited
+    // here; a paused member keeps their stored row untouched.
+    const mergedRows = [];
+    const seen = new Set();
+    parseConfiguration(deal?.configuration).forEach((row) => {
+      if (seen.has(row.id)) return;
+      seen.add(row.id);
+      mergedRows.push(editedById.get(row.id) || row);
+    });
+    // Then anyone newly added in this form, who has no stored row yet.
+    activeIds.forEach((id) => {
+      if (seen.has(id)) return;
+      const row = editedById.get(id);
+      if (!row) return;
+      seen.add(id);
+      mergedRows.push(row);
+    });
+
+    // BOTH must be present, not either. They are written as a pair — the
+    // merge above needs the stored rows AND the active ids to be meaningful
+    // — so having only one is not enough.
+    //
+    // The `||` this started as was wrong in a way worth spelling out: a list
+    // row that carried `configuration` (a plain text field, which Espo does
+    // return) but not `collaboratorsIds` (a link-multiple, which it often
+    // omits) satisfied it. `activeIds` would then be empty, and the save
+    // would clear every collaborator — the exact bug this guard exists to
+    // prevent, re-entering through the other field. On create there is
+    // nothing to lose, so it always sends.
+    const haveDistribution =
+      isAdd ||
+      (Array.isArray(deal?.collaboratorsIds) &&
+        typeof deal?.configuration === "string");
+
+    const distributionFields = haveDistribution
+      ? {
+          // An empty array CLEARS the list; `null` was never a valid value
+          // for a link-multiple field.
+          collaboratorsIds: activeIds,
+          configuration: serializeConfiguration(mergedRows),
+        }
+      : {};
+
+    // Equal / Custom is a standalone boolean with its own toggle in this
+    // form, so it is gated separately: it only needs the flag itself to have
+    // loaded, and holding it back whenever the two list fields are missing
+    // would silently discard the user's choice.
+    const modeFields =
+      isAdd || typeof deal?.enableConfiguration === "boolean"
+        ? { enableConfiguration: !!formData.enableConfiguration }
+        : {};
+
+    /* ------------------------------------------------------------------
+     * Teams.
+     *
+     * The form binds ONE <Select> to `teamsIds`, which is a list. Sending
+     * `[teamId]` on every save silently dropped a project's other teams —
+     * so editing an unrelated field such as the address threw them away.
+     *
+     * The team is therefore only written when the user actually changed the
+     * select. Leaving it out of the payload keeps the stored list intact,
+     * and an explicit change still applies. A merge is deliberately NOT
+     * attempted: with a single-select there is no way to tell "set the team
+     * to B" from "add B", and guessing would be its own silent data change.
+     * ------------------------------------------------------------------ */
+    const originalTeamId = deal?.teamId || deal?.teamsIds?.[0] || "";
+    const teamChanged = (formData.teamId || "") !== originalTeamId;
+    const teamFields =
+      isAdd || teamChanged
+        ? { teamsIds: formData.teamId ? [formData.teamId] : [] }
+        : {};
 
     const payload = {
       // Name is optional and hidden from the form — derive it so the record
@@ -333,22 +447,28 @@ const DealDrawer = ({
       projectNomen: formData.projectNomen?.trim() || "Default",
       whatsappTemplate: formData.whatsappTemplate || "",
       assignedUserId: formData.assignedUserId || null,
-      // ✅ Project expects ARRAY
-      teamsIds: formData.teamId ? [formData.teamId] : [],
+      // Project expects an ARRAY — see teamFields above for why this is only
+      // present when the user actually changed the Team select.
+      ...teamFields,
       address: formData.address || "",
       description: formData.description || "",
 
       // ✅ CORRECT parent mapping
       parentType: formData.parentName || null, // Account
       parentId: formData.parentType || null, // record ID
-      collaboratorsIds: formData.collaboratorsIds || null, // record ID
-      enableConfiguration: !!formData.enableConfiguration,
+      // collaboratorsIds / configuration / enableConfiguration — see
+      // distributionFields above. Omitted entirely when this form never had
+      // the real values, so a half-loaded record cannot blank the campaign's
+      // distribution.
+      ...distributionFields,
+      ...modeFields,
       // Boolean on Project — coerce so an undefined form value can never send
       // `undefined` and have the backend fall back to its own default.
       sendWhatsappNotification: !!formData.sendWhatsappNotification,
-      configuration: serializeConfiguration(formData.configurationItems),
-      attachmentsIds: [],
-      reminders: [],
+      // `attachmentsIds: []` and `reminders: []` USED TO BE SENT HERE on
+      // every save. This form has no attachment or reminder UI, so those
+      // empty arrays only ever cleared whatever the project already had.
+      // Omitted now: a PUT without them leaves both lists untouched.
     };
 
 
@@ -366,8 +486,14 @@ const DealDrawer = ({
       setIsEditing(false);
       onClose();
     } catch (err) {
-      console.error("Campaign creation failed", err);
-      toast.error("Project is not created");
+      // Reached only on a real failure, now that the page-level handlers
+      // re-throw. The form is deliberately LEFT OPEN — the two lines above
+      // are skipped — so the user's input survives and they can retry.
+      //
+      // No toast here: the page handler already showed one naming whether
+      // the create or the update failed. This used to add a second toast
+      // that always said "Project is not created", even for an update.
+      console.error("Saving the project failed", err);
     }
   };
   const handleBulkUpdate = async (e) => {

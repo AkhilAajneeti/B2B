@@ -5,7 +5,11 @@ import DocumentTitle from "components/DocumentTitle";
 import ErrorBoundary from "components/ErrorBoundary";
 import FollowupReminderManager from "components/FollowupReminderManager";
 import ProtectedRoute from "routes/ProtectedRoute";
-import { canSeeTeamPerformance } from "utils/permission";
+import {
+  canSeeTeamPerformance,
+  isElevated,
+  isSupAdmin,
+} from "utils/permission";
 import AppLayout from "components/ui/AppLayout";
 
 // Eager: Login is the first screen for unauthenticated users — no point
@@ -31,12 +35,13 @@ const Profile         = lazy(() => import("pages/profile"));
 const TaskPage        = lazy(() => import("pages/tasks"));
 const MeetingPage     = lazy(() => import("pages/meeting"));
 const ImportPage      = lazy(() => import("pages/import"));
-const CallPage        = lazy(() => import("./pages/call"));
 const Pipeline        = lazy(() => import("pages/pipeline"));
 const ProjectsPage    = lazy(() => import("pages/campaigns"));
 const ProjectDemoPage = lazy(() => import("pages/project"));
-const SalesTeam       = lazy(() => import("pages/sales-team"));
 const HelpPage        = lazy(() => import("pages/help"));
+// CallPage ("pages/call") and SalesTeam ("pages/sales-team") are deliberately
+// NOT imported: both routes were removed because the pages throw on render.
+// See the notes at their former <Route> positions below.
 
 // Lightweight fallback shown while a route's chunk is being fetched.
 // Centered spinner avoids layout shift; muted color so it doesn't fight
@@ -113,10 +118,14 @@ const Routes = () => {
               path="/inactive-leads"
               element={<InactiveLeadsPage />}
             />
-            <Route
-              path="/sales-team"
-              element={<SalesTeam />}
-            />
+            {/* /sales-team removed 2026-12-01. The page crashed the moment it
+                rendered: pages/sales-team/index.jsx calls useLeads() with no
+                argument, and the hook destructures `{ limit, page }` from it,
+                so opening the URL threw and the app-wide ErrorBoundary took
+                over the whole screen. It had no sidebar entry (that was
+                already commented out), so nothing linked here and the only
+                way in was typing the URL. The page folder is kept on disk;
+                restore this route once its data wiring is rebuilt. */}
             <Route
               path="/emails"
               element={<EmailsPage />}
@@ -187,18 +196,39 @@ const Routes = () => {
               path="/meeting"
               element={<MeetingPage />}
             />
+            {/* Site Visits is hidden from reps while the section is being
+                built — the sidebar entry carries `adminOnly`. The URL was
+                still open to anyone signed in, so the guard here closes it
+                with the SAME predicate the sidebar now uses (isElevated:
+                admin by type, or the Owner / Manager role). Button and URL
+                therefore cannot disagree about who may open this. */}
             <Route
               path="/sitevisite"
-              element={<SiteVisitePage />}
+              element={
+                <ProtectedRoute allow={isElevated}>
+                  <SiteVisitePage />
+                </ProtectedRoute>
+              }
             />
+            {/* Import's sidebar entry is `isSupAdmin` — admin BY TYPE only,
+                stricter than elevated, so Owner and Manager do not see it.
+                The route now matches: bulk import rewrites lead data, and it
+                was previously reachable by typing the URL as any rep. */}
             <Route
               path="/import"
-              element={<ImportPage />}
+              element={
+                <ProtectedRoute allow={isSupAdmin}>
+                  <ImportPage />
+                </ProtectedRoute>
+              }
             />
-            <Route
-              path="/call"
-              element={<CallPage />}
-            />
+            {/* /call ("Training") removed 2026-12-01. pages/call/index.jsx
+                references six identifiers that are never declared — `leads`,
+                `setLeads`, `currentPage`, `setCurrentPage`, `itemsPerPage`
+                and `filteredAndSortedDeals` — so delete threw a
+                ReferenceError and the table could not paginate. Its sidebar
+                entry was already commented out. The page folder is kept on
+                disk; restore this route once the page's state is rebuilt. */}
             <Route
               path="/pipeline"
               element={

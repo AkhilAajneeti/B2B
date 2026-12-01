@@ -100,6 +100,30 @@ const TeamsTab = () => {
     rolesIds: [], // ✅ array
     rolesNames: {},
   });
+  /** The empty form. Kept separate so create always starts from it. */
+  const emptyInviteData = {
+    id: null,
+    name: "",
+    positionList: [],
+    description: "",
+    rolesIds: [],
+    rolesNames: {},
+  };
+
+  /**
+   * Opens the modal in CREATE mode.
+   *
+   * Must reset both `isEdit` and `inviteData`. The button used to only call
+   * setIsInviteModalOpen(true), so after editing a team the modal reopened
+   * still holding that team's id with isEdit true — it said "Update Team" and
+   * a save PUT over the previously edited team instead of creating a new one.
+   */
+  const handleOpenCreate = () => {
+    setIsEdit(false);
+    setInviteData(emptyInviteData);
+    setIsInviteModalOpen(true);
+  };
+
   const handleEdit = (member) => {
     setIsEdit(true);
     setIsInviteModalOpen(true);
@@ -359,7 +383,7 @@ const TeamsTab = () => {
           {canCreate('Team') && (
             <Button
               variant="default"
-              onClick={() => setIsInviteModalOpen(true)}
+              onClick={handleOpenCreate}
               iconName="UserPlus"
               iconPosition="left"
             >

@@ -181,8 +181,13 @@ const ProjectsPage = () => {
       invalidateProjectOptions(queryClient);
       toast.success("Project created successfully");
     } catch (err) {
-      console.error("Project creationd failed", err);
+      console.error("Project creation failed", err);
       toast.error("Project is not created!");
+      // RE-THROWN so the caller learns it failed. Swallowing it here made
+      // this resolve like a success, so the drawer closed and discarded
+      // whatever the user had typed. Every caller handles the rejection
+      // (DealDrawer.handleSubmit keeps its form open).
+      throw err;
     }
   };
 
@@ -195,8 +200,13 @@ const ProjectsPage = () => {
       invalidateProjectOptions(queryClient);
       toast.success("Project Update successfully");
     } catch (err) {
-      console.error("Project updation failed", err);
+      console.error("Project update failed", err);
       toast.error("Project is not Update!");
+      // RE-THROWN — see handleCreateLead. This one matters most for the Lead
+      // Distribution panel: it clears its "unsaved changes" flag right after
+      // the await, so a swallowed error left the panel claiming the new
+      // split was stored when the server had rejected it.
+      throw err;
     }
   };
   const handleBulkUpdateTasks = async (ids, payload) => {

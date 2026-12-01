@@ -12,7 +12,56 @@ import { fetchAccounts } from "services/account.service";
 import { taskStreamById } from "services/tasks.service";
 import { canEditRecord } from "utils/permission";
 import { ParentSelectorModal } from "components/ParentSelectorModal";
-import { toEspoDateTime as toEspoDateTimeUtc } from "../../pipeline/utils/dateHelpers";
+import {
+  toEspoDateTime as toEspoDateTimeUtc,
+  fromEspoToLocalInput,
+} from "../../pipeline/utils/dateHelpers";
+
+/**
+ * Maps an EspoCRM Task record onto this form's state shape.
+ *
+ * The two shapes genuinely differ, and every mismatch here used to destroy
+ * data on save:
+ *
+ *   Espo              form state      why
+ *   ----------------  --------------  ------------------------------------
+ *   teamsIds[]        teamId          Task has no scalar team field; the
+ *                                     payload re-wraps this id in an array.
+ *   dateStart/dateEnd startDate/      different names AND different formats
+ *                     dueDate         (Espo: "YYYY-MM-DD HH:mm:ss" UTC,
+ *                                     input: local "YYYY-MM-DDTHH:mm")
+ *   parentType/Id     parentName/     the state keys are swapped relative to
+ *                     parentType      the wire format; handleSubmit swaps
+ *                                     them back. Pre-existing, left as is.
+ *
+ * Reading the non-existent `deal.startDate` / `deal.dueDate` / `deal.teamId`
+ * left those controls blank, and an empty value serialises to null, so merely
+ * opening a task and pressing save cleared its dates and unassigned its team.
+ *
+ * MUST be used everywhere form state is seeded from a record — the effect
+ * below AND the cancel-edit reset. The reset used to assign the raw record,
+ * which reintroduced the same mismatch by a second route.
+ */
+const toFormData = (record) => {
+  // Null-safe: the cancel-edit path can fire before a record has loaded, and
+  // every field below then falls back to the same empty value the "add" mode
+  // uses. fromEspoToLocalInput(undefined) is already "".
+  const deal = record || {};
+  return {
+    name: deal.name || "",
+    assignedUserId: deal.assignedUserId || "",
+    teamId: deal.teamsIds?.[0] || "",
+    status: deal.status || "",
+    priority: deal.priority || "",
+    // Exact inverse of the toEspoDateTime() applied on submit, so an untouched
+    // date round-trips to the same instant.
+    startDate: fromEspoToLocalInput(deal.dateStart),
+    dueDate: fromEspoToLocalInput(deal.dateEnd),
+    description: deal.description || "",
+    parentName: deal.parentType || "",
+    parentType: deal.parentId || "",
+  };
+};
 
 const DealDrawer = ({
   deal,
@@ -73,18 +122,7 @@ const DealDrawer = ({
         parentType: "", // record ID
       });
     } else if (deal) {
-      setFormData({
-        name: deal.name || "",
-        assignedUserId: deal.assignedUserId || "",
-        teamId: deal.teamId || "",
-        status: deal.status || "",
-        priority: deal.priority || "",
-        startDate: deal.startDate || "",
-        dueDate: deal.dueDate || "",
-        description: deal.description || "",
-        parentName: deal.parentType || "",
-        parentType: deal.parentId || "",
-      });
+      setFormData(toFormData(deal));
     }
   }, [deal, mode]);
   // mass update
@@ -519,7 +557,12 @@ const DealDrawer = ({
                   size="sm"
                   onClick={() => {
                     if (isEditing) {
-                      setFormData(deal); // reset on cancel
+                      // Re-map rather than assigning the raw record: see
+                      // toFormData. Assigning `deal` here put Espo field
+                      // names into form state, so the next save wiped the
+                      // task's dates and team even though the user had
+                      // cancelled out of editing them.
+                      setFormData(toFormData(deal));
                     }
                     setIsEditing(!isEditing);
                   }}

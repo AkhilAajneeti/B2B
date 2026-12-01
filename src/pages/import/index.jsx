@@ -58,7 +58,7 @@ const ImportPage = () => {
 
   // React Query — keeps a 2-minute fresh window per (limit, page, filters,
   // order) combo and de-dupes concurrent identical requests for us.
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const { data, isLoading, isFetching, refetch, isError, error } = useQuery({
     queryKey: ["imports", limit, page, filters, orderBy, order],
     queryFn: () => fetchImports({ limit, page, filters, orderBy, order }),
     staleTime: 2 * 60 * 1000,
@@ -186,6 +186,9 @@ const ImportPage = () => {
           <ImportTable
             rows={rows}
             isLoading={isLoading}
+            isError={isError}
+            error={error}
+            onRetry={refetch}
             selectedIds={selectedIds}
             isAllSelected={isAllSelected}
             isIndeterminate={isIndeterminate}

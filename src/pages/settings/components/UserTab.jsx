@@ -172,6 +172,21 @@ const UserTab = () => {
       return;
     }
 
+    // A NEW user must get a password. Nothing enforced this before: the
+    // `required` prop on the two password Inputs is only used to draw the
+    // asterisk (components/ui/Input.jsx does not forward it to the DOM, and
+    // forwarding it there would switch on browser validation for every form
+    // in the app), and the equality check below passes when both are empty.
+    // So "Create User" with both boxes blank was submitted, and whether the
+    // account ended up passwordless depended entirely on EspoCRM.
+    //
+    // Only on create: the edit form deliberately leaves the password section
+    // locked and sends no password keys, which must keep working.
+    if (!isEdit && !inviteData.password) {
+      toast.error("Password is required");
+      return;
+    }
+
     if (inviteData.password !== inviteData.confirmPassword) {
       toast.error("Passwords do not match");
       return;
@@ -365,6 +380,27 @@ const UserTab = () => {
 
   const showDateInputs = ["on", "before", "after", "between"].includes(filters.dateType);
   const showXDaysInput = filters.dateType === "lastXDays";
+  /**
+   * "More filters" on phones only.
+   *
+   * The filter grid is grid-cols-1 below md, so all four controls stack and
+   * the Users list itself is pushed off the bottom of a phone screen before
+   * anyone has seen a single row. Search and Team cover most of what people
+   * come here to do; Date and Status fold away behind a toggle.
+   *
+   * ONLY BELOW md. From md the grid is two columns and the whole set is two
+   * rows, so there is nothing to save and a toggle would just be a control
+   * hiding controls that already fit.
+   */
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+
+  // Never leave a filter applied with no way to see it. If Date or Status is
+  // set — restored, or set before the panel was collapsed — open the panel.
+  // This only ever opens: collapsing stays the user's decision.
+  useEffect(() => {
+    if (filters.dateType || filters.statusType) setShowMoreFilters(true);
+  }, [filters.dateType, filters.statusType]);
+
   const activeFiltersCount = [filters.search, filters.dateType, filters.statusType, filters.teamId].filter(Boolean).length;
 
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
@@ -462,6 +498,38 @@ const UserTab = () => {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  /**
+   * "2026-05-05 10:59:51" -> "5 May 2026".
+   *
+   * The card showed the raw value, seconds and all, with no label — a
+   * timestamp precise to the second for an account that was created months
+   * ago, and nothing saying what the number meant.
+   *
+   * THE SPACE HAS TO BECOME A "T". `new Date("2026-05-05 10:59:51")` is not a
+   * format the spec requires engines to accept; Chrome takes it, Safari
+   * returns Invalid Date. The ISO form works everywhere.
+   *
+   * An unparseable value falls back to its date half rather than to nothing,
+   * so a backend that changes format degrades to "2026-05-05" instead of a
+   * blank space where a date should be.
+   */
+  const formatJoined = (raw) => {
+    if (!raw) return "";
+    const d = new Date(String(raw).replace(" ", "T"));
+    if (Number.isNaN(d.getTime())) {
+      // Only strip the time half when what is left actually looks like a
+      // date. Splitting unconditionally turned "not a date" into "not",
+      // which is a worse answer than showing the value as it came.
+      const head = String(raw).split(" ")[0];
+      return /^\d{4}-\d{2}-\d{2}$/.test(head) ? head : String(raw);
+    }
+    return d.toLocaleDateString(undefined, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
   };
 
   const getStatusBadge = (status) => {
@@ -776,6 +844,14 @@ const UserTab = () => {
               searchable
               clearable
             />
+            {/* Date + Status, and the extra inputs the date mode brings with
+                it, collapse together below md.
+
+                `contents` rather than a plain wrapper: these are grid items,
+                and a real box around them would make the pair occupy ONE cell
+                instead of two. display:contents removes the wrapper from the
+                layout entirely while still giving us something to toggle. */}
+            <div className={showMoreFilters ? "contents" : "hidden md:contents"}>
             <Select
               placeholder="Filter by date"
               options={DATE_FILTER_OPTIONS}
@@ -817,6 +893,25 @@ const UserTab = () => {
                 )}
               </div>
             )}
+            </div>
+
+            {/* The toggle. Phones only, and it says what the NEXT tap does,
+                not what state the panel is in. Sits last in the grid so it
+                reads as the end of the filter set. */}
+            <button
+              type="button"
+              onClick={() => setShowMoreFilters((v) => !v)}
+              aria-expanded={showMoreFilters}
+              className="md:hidden inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground hover:bg-muted"
+            >
+              <Icon name="SlidersHorizontal" size={15} />
+              {showMoreFilters ? "Hide filters" : "More filters"}
+              <Icon
+                name="ChevronDown"
+                size={15}
+                className={`transition-transform ${showMoreFilters ? "rotate-180" : ""}`}
+              />
+            </button>
           </div>
         </div>
 
@@ -864,19 +959,22 @@ const UserTab = () => {
                     )}
                   </div>
 
+                  {/* Identity: name, then the handle directly under it.
+                      THE EMAIL MOVED OUT of this column — see below. Squeezed
+                      in beside a 44px avatar and two action buttons it had
+                      barely half the card to live in, so it truncated inside
+                      the domain ("akhilaajneeti@gm…"), which is the least
+                      useful place to cut an address. The handle is short and
+                      never truncates, so it belongs here instead. */}
                   <div className="min-w-0 flex-1">
                     <p
-                      className="cursor-pointer truncate font-semibold text-card-foreground transition-colors hover:text-primary"
+                      className="cursor-pointer truncate font-semibold leading-tight text-card-foreground transition-colors hover:text-primary"
                       onClick={() => fetchuserById(member)}
                     >
                       {member?.name}
                     </p>
-                    <p className="truncate text-sm text-muted-foreground">
-                      {member?.emailAddress || "—"}
-                    </p>
-
                     {member?.userName && (
-                      <p className="mt-1 truncate text-xs text-muted-foreground">
+                      <p className="truncate text-xs text-muted-foreground">
                         @{member.userName}
                       </p>
                     )}
@@ -921,6 +1019,15 @@ const UserTab = () => {
                   </div>
                 </div>
 
+                {/* Email on its own full-width row. It is the longest thing
+                    on the card and the one people actually read, so it gets
+                    the whole width before truncating — and the icon says what
+                    it is even when the tail is cut. */}
+                <div className="mt-2.5 flex items-center gap-2 text-sm text-muted-foreground">
+                  <Icon name="Mail" size={14} className="shrink-0 opacity-70" />
+                  <span className="truncate">{member?.emailAddress || "—"}</span>
+                </div>
+
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
                   {member?.type && (
                     <span
@@ -933,8 +1040,11 @@ const UserTab = () => {
                   )}
                   {getStatusBadge(member?.isActive ? "Active" : "InActive")}
                   {member?.createdAt && (
-                    <span className="ml-auto text-xs text-muted-foreground">
-                      {member.createdAt}
+                    // LABELLED. A bare date in the corner of a user card
+                    // could be a join date, a last login or a password
+                    // change; the word is what makes it information.
+                    <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">
+                      Added {formatJoined(member.createdAt)}
                     </span>
                   )}
                 </div>

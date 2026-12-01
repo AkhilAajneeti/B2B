@@ -115,6 +115,28 @@ const ModeCard = ({ active, title, body, onClick }) => (
   </button>
 );
 
+/**
+ * Members -> stored "id:name:count" rows, PRESERVING "Auto".
+ * (Shared with the project drawer's save, which merges against stored rows.)
+ *
+ * A member with no fixed number is Auto, and the stored format has no way to
+ * say so: Auto is expressed by having no row at all. That is why `setCount`
+ * drops a row when the box is blanked, and why `buildMembers` reads a missing
+ * row back as `count: null`.
+ *
+ * Every handler below used to build its rows with `count: m.count ?? 1`, which
+ * pinned every OTHER Auto member to a fixed 1 lead a day the moment anyone
+ * added, paused, removed or renumbered somebody. Nothing in the UI changed at
+ * that moment, so the only visible symptom was people's lead volume quietly
+ * shifting later.
+ *
+ * Rows for members who ARE on a fixed number are kept exactly as they are.
+ */
+const toRows = (list = []) =>
+  list
+    .filter((m) => m?.id && m.count != null)
+    .map((m) => ({ id: m.id, name: m.name, count: m.count }));
+
 const LeadDistributionPanel = ({ deal, onUpdate, users = [] }) => {
   const [adding, setAdding] = useState(false);
   const [memberQuery, setMemberQuery] = useState("");
@@ -204,7 +226,16 @@ const LeadDistributionPanel = ({ deal, onUpdate, users = [] }) => {
         enableConfiguration: local.enableConfiguration,
       });
       // Saved: the draft is the server's now, so following it again is right.
+      // Only reached when the PUT actually succeeded — `onUpdate` rejects on
+      // failure, which is what keeps the draft marked dirty so the Save
+      // button stays available instead of pretending the work is stored.
       touched.current = false;
+    } catch (err) {
+      // The page-level handler owns the error message (it knows whether this
+      // was a create or an update); logging here keeps that from being
+      // duplicated. Swallowed deliberately: `touched` above is already
+      // skipped, so the draft survives for another attempt.
+      console.error("Saving lead distribution failed", err);
     } finally {
       setSaving(false);
     }
@@ -280,10 +311,10 @@ const LeadDistributionPanel = ({ deal, onUpdate, users = [] }) => {
    */
   const addMember = (user) => {
     const name = user.name || user.userName || user.id;
-    const rows = [
-      ...members.map((m) => ({ id: m.id, name: m.name, count: m.count ?? 1 })),
-      { id: user.id, name, count: 1 },
-    ];
+    // Existing members keep their own mode (see toRows). The person being
+    // added gets a fixed 1 so a later switch to Custom has something to edit,
+    // which is the long-standing behaviour here.
+    const rows = [...toRows(members), { id: user.id, name, count: 1 }];
     save({
       // Deduped on the way in as well, so adding someone already in the list
       // cannot create the duplicate that buildMembers now has to guard against.
@@ -312,11 +343,16 @@ const LeadDistributionPanel = ({ deal, onUpdate, users = [] }) => {
       return;
     }
 
-    const rows = members.map((m) => ({
-      id: m.id,
-      name: m.name,
-      count: m.count ?? 1,
-    }));
+    // The member being PAUSED must keep a row: once their id leaves
+    // collaboratorsIds, that row is the only record that they belong to this
+    // campaign at all. If they were on Auto there is no number to preserve,
+    // so they are pinned at 1 — the stored format cannot express "paused and
+    // Auto". Everyone else keeps their own mode.
+    const rows = toRows(
+      members.map((m) =>
+        m.id === member.id ? { ...m, count: m.count ?? 1 } : m,
+      ),
+    );
     save({
       collaboratorsIds: next,
       configuration: serializeConfiguration(rows),
@@ -324,9 +360,9 @@ const LeadDistributionPanel = ({ deal, onUpdate, users = [] }) => {
   };
 
   const removeMember = (member) => {
-    const rows = members
-      .filter((m) => m.id !== member.id)
-      .map((m) => ({ id: m.id, name: m.name, count: m.count ?? 1 }));
+    // Everyone else keeps their own mode — removing one person must not
+    // renumber the rest.
+    const rows = toRows(members.filter((m) => m.id !== member.id));
     save({
       collaboratorsIds: local.collaboratorsIds.filter((id) => id !== member.id),
       configuration: serializeConfiguration(rows),
@@ -338,15 +374,17 @@ const LeadDistributionPanel = ({ deal, onUpdate, users = [] }) => {
     // Blank means Auto — they share whatever the fixed numbers leave behind.
     // Dropping their row entirely is how "Auto" is expressed, since the stored
     // format has no way to say "no fixed number".
-    const rows = members
-      .map((m) => {
-        if (m.id !== member.id) return { id: m.id, name: m.name, count: m.count ?? 1 };
-        if (!trimmed) return null;
+    // Only the edited member's count changes. Everyone else passes through
+    // toRows, which leaves Auto members Auto instead of pinning them to 1.
+    const rows = toRows(
+      members.map((m) => {
+        if (m.id !== member.id) return m;
+        if (!trimmed) return { ...m, count: null }; // blank = Auto -> no row
         const n = parseInt(trimmed, 10);
-        if (!Number.isFinite(n) || n < 1) return null;
-        return { id: m.id, name: m.name, count: n };
-      })
-      .filter(Boolean);
+        if (!Number.isFinite(n) || n < 1) return { ...m, count: null };
+        return { ...m, count: n };
+      }),
+    );
     save({ configuration: serializeConfiguration(rows) });
   };
 
@@ -658,6 +696,18 @@ const LeadDistributionPanel = ({ deal, onUpdate, users = [] }) => {
                     delete button is not next to the toggle by accident. */}
                 <div className="flex items-center gap-3 sm:contents">
                 <input
+                  /* UNCONTROLLED (defaultValue) so typing is never fought by
+                     a re-render mid-edit — the value is committed on blur.
+                     The trade-off is that React will not re-sync it when the
+                     count changes from OUTSIDE the box, so discarding a draft
+                     left the old typed number sitting there, disagreeing with
+                     the value actually stored.
+
+                     Keying on the count remounts the input whenever the
+                     stored value changes, which re-reads defaultValue. It
+                     cannot interrupt typing: the count only changes once the
+                     edit has been committed, or when the draft is reset. */
+                  key={`${m.id}:${m.count ?? ""}`}
                   defaultValue={m.count ?? ""}
                   onBlur={(e) => setCount(m, e.target.value)}
                   placeholder="Auto"

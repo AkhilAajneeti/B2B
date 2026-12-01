@@ -25,7 +25,10 @@ const ConnectionArt = ({ offline = false }) => {
   return (
     <svg
       viewBox="0 0 320 180"
-      className="w-full max-w-[280px] h-auto mx-auto"
+      /* Smaller on phones: at 280px the art alone is ~158px tall, which on a
+         320x568 screen is a third of the usable viewport spent on decoration
+         while the Refresh button sits below the fold. */
+      className="w-full max-w-[190px] sm:max-w-[280px] h-auto mx-auto"
       role="img"
       aria-label={
         offline
@@ -203,12 +206,20 @@ class ErrorBoundary extends React.Component {
     const { offline } = this.state;
 
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-card via-slate-50 to-slate-100 px-4 py-10">
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-card via-slate-50 to-slate-100 px-4 py-6 sm:py-10">
         <div className="w-full max-w-lg">
           {/* Brand mark above the card. Seeing the CRM's own identity here is
               part of the reassurance — an unbranded error page reads as the
-              browser having given up on the site entirely. */}
-          <div className="flex items-center justify-center gap-2 mb-5">
+              browser having given up on the site entirely.
+
+              HIDDEN ON PHONES. On a 320x568 screen (iPhone SE) the usable
+              viewport is barely 460px tall once the browser chrome is counted,
+              and this block costs ~44px of it before the card even starts —
+              enough to push the Refresh button below the fold. The reassurance
+              it buys is worth less than seeing the button that fixes the
+              problem. The card's own styling already reads as "this site",
+              not as a browser error screen. */}
+          <div className="hidden sm:flex items-center justify-center gap-2 mb-5">
             <img
               src="/assets/images/aajneeti-favicon.png"
               alt=""
@@ -224,10 +235,10 @@ class ErrorBoundary extends React.Component {
             </span>
           </div>
 
-          <div className="bg-card rounded-2xl border border-slate-200 shadow-[0_18px_50px_-24px_rgba(15,23,42,0.28)] px-8 pt-8 pb-9 text-center">
+          <div className="bg-card rounded-2xl border border-slate-200 shadow-[0_18px_50px_-24px_rgba(15,23,42,0.28)] px-5 pt-6 pb-6 sm:px-8 sm:pt-8 sm:pb-9 text-center">
             <ConnectionArt offline={offline} />
 
-            <h1 className="mt-6 text-[1.375rem] leading-tight font-semibold text-slate-900">
+            <h1 className="mt-4 sm:mt-6 text-[1.25rem] sm:text-[1.375rem] leading-tight font-semibold text-slate-900">
               {offline ? "You're offline" : "That didn't load"}
             </h1>
 
@@ -259,7 +270,7 @@ class ErrorBoundary extends React.Component {
             {/* Hairline above the actions: separates "what happened" from
                 "what to do", so the eye lands on the buttons as a next step
                 rather than as more of the paragraph. */}
-            <div className="mt-7 pt-6 border-t border-slate-100 flex flex-col sm:flex-row gap-2.5 justify-center">
+            <div className="mt-5 pt-5 sm:mt-7 sm:pt-6 border-t border-slate-100 flex flex-col sm:flex-row gap-2.5 justify-center">
               <button
                 type="button"
                 onClick={this.handleReload}
@@ -285,7 +296,7 @@ class ErrorBoundary extends React.Component {
               not the network, and leaving them to keep clicking Refresh would
               waste their time and bury a real bug. Kept small and below the
               card so it reads as a footnote, not as an alarm. */}
-          <p className="mt-5 text-center text-xs text-slate-400 max-w-sm mx-auto">
+          <p className="mt-4 sm:mt-5 text-center text-xs text-slate-400 max-w-sm mx-auto">
             Still seeing this after a refresh? Let the team know what you were
             doing when it appeared.
           </p>

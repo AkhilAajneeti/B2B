@@ -40,6 +40,27 @@ const hexToRgba = (hex = "#3B82F6", a = 1) => {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 };
 
+/**
+ * The lead id a record points at, or null when it points at none.
+ *
+ * Three of the four stages (Purchased, Site Visits, Visit Booked) are built
+ * by filtering the dashboard's LEADS list, so the record IS the lead and its
+ * own id is what we want.
+ *
+ * Meetings are the exception: those rows are Meeting records, which reach a
+ * lead only through Espo's generic `parent` link — and that parent may be an
+ * Account, a Contact or nothing at all. Returning null for those is what
+ * hides the button, so a meeting booked against something other than a lead
+ * shows no control rather than a dead one.
+ */
+const leadIdOf = (item, insight) => {
+  if (!item) return null;
+  if (insight === "meetings") {
+    return item.parentType === "Lead" && item.parentId ? item.parentId : null;
+  }
+  return item.id || null;
+};
+
 // One labelled field inside a record card.
 const Field = ({ label, children }) => (
   <div className="flex flex-col gap-0.5">
@@ -50,7 +71,14 @@ const Field = ({ label, children }) => (
   </div>
 );
 
-const InsightSheet = ({ activeInsight, data = [], onClose, formatDate, formatTime }) => {
+const InsightSheet = ({
+  activeInsight,
+  data = [],
+  onClose,
+  onOpenLead,
+  formatDate,
+  formatTime,
+}) => {
   // Lock body scroll + close on Escape while open.
   useEffect(() => {
     if (!activeInsight) return undefined;
@@ -147,7 +175,9 @@ const InsightSheet = ({ activeInsight, data = [], onClose, formatDate, formatTim
                 </div>
               ) : (
                 <ul className="flex flex-col gap-2.5">
-                  {data.map((item) => (
+                  {data.map((item) => {
+                    const leadId = leadIdOf(item, activeInsight);
+                    return (
                     <li
                       key={item.id}
                       className="rounded-xl border border-[rgba(20,20,30,0.07)] bg-background/60 p-3.5"
@@ -215,8 +245,38 @@ const InsightSheet = ({ activeInsight, data = [], onClose, formatDate, formatTim
                           </>
                         )}
                       </dl>
+
+                      {/* Jump to the lead's drawer. Rendered only when the
+                          record actually resolves to a lead — see leadIdOf —
+                          so a meeting with a non-Lead parent shows no button
+                          instead of one that goes nowhere. */}
+                      {leadId && onOpenLead && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenLead(leadId)}
+                          aria-label={`See details for ${item.name || "this lead"}`}
+                          style={{
+                            color: cfg.accent,
+                            borderColor: hexToRgba(cfg.accent, 0.3),
+                            backgroundColor: hexToRgba(cfg.accent, 0.07),
+                            // Tailwind's ring utilities read this; without it
+                            // the focus ring falls back to its default blue
+                            // and clashes with the stage's accent.
+                            "--tw-ring-color": hexToRgba(cfg.accent, 0.55),
+                          }}
+                          className="group mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-[13px] font-semibold transition-all duration-200 hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-offset-card motion-reduce:transition-none"
+                        >
+                          See details
+                          <Icon
+                            name="ArrowRight"
+                            size={15}
+                            className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
+                          />
+                        </button>
+                      )}
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               )}
             </div>

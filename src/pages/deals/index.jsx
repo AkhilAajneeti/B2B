@@ -248,6 +248,15 @@ const DealsPage = () => {
       toast.success("Lead created");
       queryClient.invalidateQueries({ queryKey: ["leads"] });
     },
+    // Without this a rejected create was completely silent: no toast, no log,
+    // and the drawer still closed, so the rep believed the lead was saved.
+    // Mirrors deleteLeadMutation below. The service now puts the server's own
+    // message on the error, which is usually the useful part (a validation
+    // complaint about a specific field).
+    onError: (err) => {
+      console.error("Lead creation failed", err);
+      toast.error(err?.message || "Failed to create lead");
+    },
   });
   const deleteLeadMutation = useMutation({
     mutationFn: deleteLead,
@@ -657,11 +666,16 @@ const DealsPage = () => {
     syncLeadUrl(null);
   };
   const handleCreateLead = async (payload) => {
-    try {
-      createLeadMutation.mutate(payload);
-    } catch (err) {
-      console.error("Lead creationd failed", err);
-    }
+    // mutateAsync, NOT mutate. The drawer awaits this call and closes the
+    // form on success, so the promise has to settle for real and reject when
+    // the save fails — otherwise the form closes and the rep's typing is
+    // gone. `mutate` is fire-and-forget and never throws, which also made the
+    // try/catch that used to sit here dead code.
+    //
+    // Rejecting is deliberate: the drawer catches it and leaves the form open
+    // with the entered data intact. The toast comes from the mutation's
+    // onError, so there is nothing to handle here.
+    await createLeadMutation.mutateAsync(payload);
   };
 
   const handleUpdateLead = async (id, payload) => {

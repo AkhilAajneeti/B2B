@@ -1,5 +1,6 @@
 import React, { useState, useEffect, lazy, Suspense } from "react";
 import { motion } from "framer-motion";
+import { useNavigate } from "react-router-dom";
 
 import TricolorBurst from "../../components/TricolorBurst";
 import KPICard from "./components/KPICard";
@@ -57,6 +58,7 @@ const FESTIVE_HERO = false;
 const FESTIVE_DASHBOARD = false;
 
 const Dashboard = () => {
+  const navigate = useNavigate();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [activeInsight, setActiveInsight] = useState(null);
   const [insightData, setInsightData] = useState([]);
@@ -320,6 +322,23 @@ const Dashboard = () => {
     }
     setInsightData(filtered);
     setActiveInsight(key);
+  };
+
+  /**
+   * "See details" on an insight record — open that lead's drawer.
+   *
+   * Uses the same route state the Pipeline cards use, so the Leads page's
+   * existing deep-link effect does the work: it fetches the lead BY ID
+   * (bypassing the list's pagination and filters, so this works even when the
+   * lead is nowhere near page one) and opens the drawer on Overview.
+   *
+   * The sheet is closed first so its body-scroll lock is released before the
+   * route changes, rather than relying on unmount ordering to undo it.
+   */
+  const openLeadFromInsight = (leadId) => {
+    if (!leadId) return;
+    setActiveInsight(null);
+    navigate("/leads", { state: { leadId } });
   };
 
   // Qualification cards, shared with the Reports page rather than duplicated —
@@ -620,6 +639,7 @@ const Dashboard = () => {
                 activeInsight={activeInsight}
                 data={insightData}
                 onClose={() => setActiveInsight(null)}
+                onOpenLead={openLeadFromInsight}
                 formatDate={formatDate}
                 formatTime={formatTime}
               />

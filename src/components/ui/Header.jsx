@@ -12,6 +12,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { isMaskedUser } from "utils/permission";
 import ThemeToggle from "components/ThemeToggle";
 import { resetElevation } from "utils/elevation";
+import { motion, useReducedMotion } from "framer-motion";
+import { readCollapsed, subscribeCollapsed, toggleCollapsed } from "utils/sidebarCollapse";
 const Header = ({ onMenuToggle, isSidebarOpen = false }) => {
   // `login_object` may be missing (fresh tab, mid-logout race) or
   // malformed (manual clear). Default to an empty object so the
@@ -33,6 +35,38 @@ const Header = ({ onMenuToggle, isSidebarOpen = false }) => {
   // hidden from them. Gating the COUNT QUERY as well as the button stops the
   // poll outright rather than fetching a number nobody will see.
   const masked = isMaskedUser();
+
+  /**
+   * One button, two jobs.
+   *
+   * Desktop: collapses the sidebar to its icon rail. Mobile: opens and closes
+   * the drawer. Those are different meanings, so the button has to know which
+   * it is doing — and a media query can only switch a CLASS, never a prop or
+   * a handler, which is why this is JS state rather than an `lg:` variant.
+   */
+  const reduceMotion = useReducedMotion();
+  const [isDesktop, setIsDesktop] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(min-width: 1024px)").matches,
+  );
+  const [isRailCollapsed, setIsRailCollapsed] = useState(readCollapsed);
+
+  useEffect(() => {
+    const mql = window.matchMedia("(min-width: 1024px)");
+    const onChange = (e) => setIsDesktop(e.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+
+  // Also fires for OTHER TABS, so two windows open side by side stay in step
+  // instead of disagreeing about the rail until one is reloaded.
+  useEffect(() => subscribeCollapsed(setIsRailCollapsed), []);
+
+  const handleMenuClick = () => {
+    if (isDesktop) toggleCollapsed();
+    else onMenuToggle?.();
+  };
 
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
   const [isHelpDropdownOpen, setIsHelpDropdownOpen] = useState(false);
@@ -254,16 +288,59 @@ const Header = ({ onMenuToggle, isSidebarOpen = false }) => {
         <div className="flex items-center justify-between h-full px-4 lg:px-6">
           {/* Left Section - Mobile Menu & Logo */}
           <div className="flex items-center space-x-4">
-            {/* Mobile Menu Button */}
+            {/* Menu button — NOT `lg:hidden` any more: on desktop it is the
+                sidebar's collapse control.
+
+                WHY IT LIVES HERE AND NOT IN THE SIDEBAR. A control that hides
+                the sidebar must not be able to disappear with it. The old
+                chevron sat on the rail's edge and shrank along with it.
+
+                THE PADDING IS NOT COSMETIC. The header is `left-0` and the
+                sidebar paints over it (both z-30, sidebar later in the DOM),
+                so a button at the header's left edge is invisible on desktop
+                and still keyboard-focusable — worse than absent. The
+                `header-menu-btn` class in index.css pushes it clear of the
+                rail, keyed off the same `sidebar-collapsed` body class
+                everything else here uses, so it slides with the sidebar
+                instead of being covered by it. */}
+            {/* The offset lives on a WRAPPER, never on the button. With
+                border-box sizing a 16rem padding-left on an h-10 w-10 button
+                makes the BUTTON 16rem wide — a hit area and focus ring
+                stretching across the whole sidebar. The span carries the
+                offset; the button stays 40x40. */}
+            <span className="header-menu-btn inline-flex">
             <Button
               variant="ghost"
               size="icon"
-              onClick={onMenuToggle}
-              className="lg:hidden"
-              aria-label="Toggle navigation menu"
+              onClick={handleMenuClick}
+              className="h-10 w-10"
+              aria-expanded={isDesktop ? !isRailCollapsed : isSidebarOpen}
+              aria-controls="app-sidebar"
+              aria-label={
+                isDesktop
+                  ? isRailCollapsed
+                    ? "Expand navigation menu"
+                    : "Collapse navigation menu"
+                  : "Toggle navigation menu"
+              }
             >
-              <Icon name={isSidebarOpen ? "X" : "Menu"} size={20} />
+              {/* The icon TURNS on desktop rather than cutting between two
+                  glyphs, so it reads as one control changing state. Mobile
+                  keeps the hard Menu/X swap: "close the drawer" is a
+                  different meaning from "collapse the rail" and the two
+                  should not blur into the same gesture. */}
+              <motion.span
+                className="inline-flex"
+                animate={{
+                  rotate: reduceMotion ? 0 : isDesktop && isRailCollapsed ? 90 : 0,
+                }}
+                whileTap={reduceMotion ? undefined : { scale: 0.88 }}
+                transition={{ type: "spring", stiffness: 420, damping: 24 }}
+              >
+                <Icon name={!isDesktop && isSidebarOpen ? "X" : "Menu"} size={20} />
+              </motion.span>
             </Button>
+            </span>
 
             {/* Desktop brand. Shown only when the sidebar is collapsed to its
                 icon rail — while the sidebar is expanded it already shows the
@@ -289,8 +366,17 @@ const Header = ({ onMenuToggle, isSidebarOpen = false }) => {
               </div>
             </div>
 
-            {/* Mobile Logo - Only visible on mobile */}
-            <div className="flex items-center space-x-3 lg:hidden">
+            {/* Compact brand — TABLETS ONLY, not phones.
+                Hidden below sm because on a 375px screen the wordmark and the
+                ACL pill ate the room the header actions needed: the avatar and
+                the dropdown caret were being pushed off the right edge. The
+                hamburger already identifies the app on a phone, and the
+                sidebar carries the full brand once opened.
+                Above lg the desktop .header-brand takes over, so this stays
+                lg:hidden as well — the three states are: phone (nothing),
+                tablet (this), desktop (.header-brand, and only while the rail
+                is collapsed). */}
+            <div className="hidden sm:flex items-center space-x-3 lg:hidden">
               <div className="flex items-center space-x-2" onClick={()=>navigate('/')}>
                 <span className="text-lg font-semibold flag-flow">
                   CRM

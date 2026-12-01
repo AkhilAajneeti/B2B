@@ -8,3 +8,17 @@ package-lock.json
 vite.config.*s.*
 
 .vercel
+
+# Local project documentation (do not commit)
+PROJECT_DOCUMENTATION.md
+
+# Local QA checklist. Names the exposed-credential and access-control issues,
+# so it stays out of the repo until those are closed.
+QA_CHECKLIST.html
+
+# Secrets and machine-local config. Untracked on 2026-12-01; both had been
+# committed, so their old values remain in git history and must be rotated.
+.env
+.env.*
+!.env.example
+.claude/settings.local.json

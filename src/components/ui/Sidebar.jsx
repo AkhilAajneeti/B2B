@@ -1,14 +1,15 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useLayoutEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Icon from "../AppIcon";
 import Button from "./Button";
 import {
-  getStoredUser,
+  isElevated,
   isSupAdmin,
   isMaskedUser,
   canSeeTeamPerformance,
 } from "../../utils/permission";
 import Diya from "../festive/Diya";
+import { readCollapsed, subscribeCollapsed } from "utils/sidebarCollapse";
 
 /* Seasonal footer panel on the sidebar. One flag, off in January. */
 const FESTIVE_SIDEBAR = false;
@@ -122,45 +123,42 @@ const Sidebar = ({ isOpen = false, onClose }) => {
   // `sidebar-collapsed` class on <body> lets the page-content margins
   // (lg:ml-64) and header offset (ml-64) follow — see index.css. Mobile keeps
   // the full drawer regardless (all collapse styles are `lg:`-scoped).
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem("sidebarCollapsed") === "1";
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem("sidebarCollapsed", collapsed ? "1" : "0");
-    } catch {
-      /* ignore storage errors (private mode etc.) */
-    }
+  //
+  // THE STATE IS NO LONGER OWNED HERE. The control that collapses the sidebar
+  // moved to the header, which is a sibling under AppLayout and cannot reach
+  // this component's useState — so the value lives in utils/sidebarCollapse
+  // and this subscribes to it. A control that hides the sidebar must not be
+  // able to disappear with it, which is what the old chevron did: it shrank
+  // into the rail it was collapsing.
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+
+  useEffect(() => subscribeCollapsed(setCollapsed), []);
+
+  // The body class stays this component's job: it describes the sidebar, and
+  // the CSS that reads it is the sidebar's layout contract with the pages.
+  // Persistence is the store's job, so it is deliberately not repeated here.
+  //
+  // useLayoutEffect, NOT useEffect. The rail's own width comes from React
+  // state and is right on the first render, but the page margins come from
+  // this body class — so with useEffect a collapsed session painted one frame
+  // with a 4rem rail and 16rem content margins before snapping into place.
+  // useLayoutEffect runs before the browser paints the mounted tree, which is
+  // enough here because #root is empty until React mounts.
+  useLayoutEffect(() => {
     document.body.classList.toggle("sidebar-collapsed", collapsed);
   }, [collapsed]);
 
   // Items marked `adminOnly` are visible to elevated users only.
-  // "Elevated" = type=admin OR has the Owner / Manager role.
+  // "Elevated" = type=admin OR the Owner / Manager role.
   //
-  // Role storage in the login object follows EspoCRM's plural-keyed shape:
-  //   - `rolesIds:   ["id123"]`                ← we don't need these
-  //   - `rolesNames: { id123: "Owner" }`       ← name lookup, what we use
-  // We also accept the singular-keyed variants (`role`, `roles`, `roleNames`)
-  // for forward compatibility in case the auth response shape changes.
-  // All sources are normalized + lowercased before membership check.
-  const storedUser = getStoredUser();
-  const userRoles = [
-    storedUser?.role,
-    ...(Array.isArray(storedUser?.roles) ? storedUser.roles : []),
-    ...Object.values(storedUser?.rolesNames || {}),
-    ...Object.values(storedUser?.roleNames || {}),
-  ]
-    .filter(Boolean)
-    .map((r) => (typeof r === "string" ? r : r?.name || ""))
-    .map((r) => r.toLowerCase());
-  const isAdmin =
-    isSupAdmin() ||
-    userRoles.includes("owner") ||
-    userRoles.includes("manager");
+  // This now calls the SHARED helper instead of re-deriving roles here. The
+  // local copy read the same four role shapes (`role`, `roles`, `rolesNames`,
+  // `roleNames`) and lowercased them, but omitted a role literally named
+  // "admin", so it could disagree with permission.isElevated() for such a
+  // user. That matters as of 2026-12-01: /sitevisite's route guard uses
+  // isElevated, and if the two predicates differ the sidebar hides a button
+  // for a page the URL still opens (or vice versa).
+  const isAdmin = isElevated();
 
   const navigationItems = [
     {
@@ -331,6 +329,7 @@ const Sidebar = ({ isOpen = false, onClose }) => {
       )}
       {/* Sidebar */}
       <aside
+        id="app-sidebar"
         className={`
           fixed top-0 left-0 h-full w-64 ${collapsed ? "lg:w-16" : "lg:w-64"} border-r border-border z-50 lg:z-30
           bg-gradient-to-b from-[#FFFDF8] via-[#FFF8EE] to-[#FFEFDC]
@@ -338,16 +337,11 @@ const Sidebar = ({ isOpen = false, onClose }) => {
           transform transition-all duration-300 ease-out
           ${isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
         `} >
-        {/* Collapse / expand toggle — desktop only. Straddles the right edge. */}
-        <button
-          type="button"
-          onClick={() => setCollapsed((c) => !c)}
-          className="hidden lg:flex absolute -right-3 top-24 z-40 w-6 h-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm hover:text-foreground hover:bg-muted transition-smooth"
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          <Icon name={collapsed ? "ChevronRight" : "ChevronLeft"} size={14} />
-        </button>
+        {/* The collapse chevron that used to straddle this edge is GONE. It
+            is now the hamburger in the header — one control, and one that
+            cannot shrink into the rail it collapses. Its 0.75rem overhang is
+            why .header-brand in index.css reserved 6rem of padding; that
+            reservation went with it. */}
         <div className="flex flex-col h-full">
           {/* Header */}
           <div
@@ -454,14 +448,30 @@ const Sidebar = ({ isOpen = false, onClose }) => {
                            compress, so it overflowed to one side instead of
                            centring. With px-0 the tile gets the full 40px and
                            lands dead centre with 4px either side. */ ""}
-                      ${collapsed ? "justify-center px-0" : "justify-between px-3"}
+                      ${/* SCOPED TO lg. Collapse is a DESKTOP-only idea — the
+                           rail is lg:w-16 and the mobile drawer is always the
+                           full w-64 — but these two classes carried no
+                           breakpoint, so a session collapsed on desktop
+                           centred every row of the MOBILE drawer too: full
+                           width, labels showing, icons and text floating in
+                           the middle. The base classes now always describe
+                           the full-width sidebar, and lg: overrides them only
+                           where the rail actually exists. */ ""}
+                      ${collapsed
+                        ? "justify-between px-3 lg:justify-center lg:px-0"
+                        : "justify-between px-3"}
                       ${isActive
                         ? "linearbg-1 text-white shadow-[0_6px_18px_-8px_rgba(172,35,52,0.75)]"
                         : `text-slate-600 hover:text-slate-900 ${iconStyle.row} ${
                             /* The hover nudge reads as motion in the full
                                sidebar, but in the narrow rail it just knocks a
-                               centred icon off centre. */
-                            collapsed ? "" : "motion-safe:hover:translate-x-0.5"
+                               centred icon off centre. Same breakpoint bug as
+                               the justification above: dropping it outright
+                               also removed it from the mobile drawer, which
+                               is never a rail. Keep it, cancel it at lg. */
+                            collapsed
+                              ? "motion-safe:hover:translate-x-0.5 lg:hover:translate-x-0"
+                              : "motion-safe:hover:translate-x-0.5"
                           }`
                       }
                     `}
@@ -503,11 +513,16 @@ const Sidebar = ({ isOpen = false, onClose }) => {
                       </span>
                       <span
                         className={
-                          collapsed
-                            ? "lg:hidden"
-                            : item?.labelLines
-                              ? "min-w-0 leading-tight"
-                              : "truncate"
+                          /* The label's OWN layout classes always apply — the
+                             mobile drawer shows labels whatever the desktop
+                             rail is doing. Collapsing only adds lg:hidden on
+                             top. Previously `collapsed` replaced them, so a
+                             collapsed session lost truncation and line
+                             tightening in the mobile drawer, where every
+                             label is still on screen. */
+                          (item?.labelLines
+                            ? "min-w-0 leading-tight"
+                            : "truncate") + (collapsed ? " lg:hidden" : "")
                         }
                       >
                         {item?.labelLines

@@ -122,8 +122,14 @@ const Settings = () => {
               </div>
             </div>
 
-            {/* Tab Content */}
-            <div className="p-6 lg:p-8">
+            {/* Tab Content.
+                p-2 (0.5rem), not p-6 (1.5rem), below lg: on a phone the
+                outer 1.5rem plus each card's own p-4 meant 2.5rem of gutter
+                before any content started, and the user cards had barely
+                enough room left for an email address. Desktop keeps lg:p-8 —
+                there is room there and the breathing space reads as
+                deliberate rather than cramped. */}
+            <div className="p-2 lg:p-8">
               {/* Tab Description - Desktop Only */}
               <div className="hidden lg:block mb-3">
                 <div className="flex items-center space-x-3">

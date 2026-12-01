@@ -1349,8 +1349,16 @@ export const createLead = async (payload) => {
     if (res.status === 401) {
       handleUnauthorized();
     }
-    console.error("API ERROR:", text);
-    throw new Error("Lead is not created", text);
+    // `text` was read here without ever being declared, so this line threw
+    // `ReferenceError: text is not defined` on EVERY rejected create — the
+    // real server message was lost and the caller received a confusing
+    // internal error instead. (Error's second argument is an options bag
+    // carrying `cause`, not extra message text, so it was never appended
+    // either.) Read the body explicitly, and keep it optional: a gateway 502
+    // can answer with no body at all.
+    const detail = await res.text().catch(() => "");
+    console.error("API ERROR:", res.status, detail);
+    throw new Error(detail || `Lead is not created (${res.status})`);
   }
   // EspoCRM returns array
   return await res.json();
@@ -1505,8 +1513,10 @@ export const createLeadActivity = async (payload) => {
     if (res.status === 401) {
       handleUnauthorized();
     }
-    console.error("API ERROR:", text);
-    throw new Error("Activity is not created", text);
+    // Same undeclared-`text` bug as createLead above — see the note there.
+    const detail = await res.text().catch(() => "");
+    console.error("API ERROR:", res.status, detail);
+    throw new Error(detail || `Activity is not created (${res.status})`);
   }
   // EspoCRM returns array
   return await res.json();

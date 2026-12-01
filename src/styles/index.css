@@ -60,6 +60,84 @@ select:focus {
   }
 }
 
+/* Header menu button (the hamburger).
+
+   THE HEADER IS NOT OFFSET. It is `fixed left-0 right-0 z-30` and the sidebar
+   is `lg:z-30` but later in the DOM, so on desktop the sidebar paints OVER the
+   header's left edge. A button sitting there would be invisible and still
+   keyboard-focusable, which is worse than not being there at all.
+
+   So the button is pushed clear of the rail instead of being fought with
+   z-index. The offset is keyed off the same `sidebar-collapsed` body class the
+   page margins and the brand already use, and shares their 300ms so the button
+   travels with the sidebar's edge rather than jumping once it has finished.
+
+   PADDING, NOT MARGIN — the parent carries Tailwind's `space-x-4`, which
+   compiles to a `margin-left` rule at specificity 0,3,0 and would silently
+   overwrite any margin set here. The same trap cost the brand below an
+   afternoon; `space-x` never touches padding.
+
+   Below lg there is no rail and the button is the drawer toggle, so it sits
+   at the header's own edge with no offset at all. */
+@media (min-width: 1024px) {
+  .header-menu-btn {
+    padding-left: 16rem;
+    transition: padding-left 300ms ease;
+  }
+
+  /* Rail is 4rem. Nothing overhangs it any more — the collapse chevron that
+     used to straddle the edge is gone, replaced by this button. */
+  body.sidebar-collapsed .header-menu-btn {
+    padding-left: 4rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-menu-btn {
+    transition: none;
+  }
+}
+
+/* The hamburger's hover colour.
+
+   The ghost button variant hovers to `bg-accent`, and --color-accent is
+   #FEE0DF — a pale pink. Two problems with that here:
+
+   1. It is a heavy block of colour behind a 20px icon that sits at the very
+      top-left of the app, so it reads as a mis-styled chip rather than as a
+      hover.
+   2. --color-accent IS NOT REMAPPED FOR DARK MODE: the .dark block sets the
+      same #FEE0DF. In dark mode the hover was therefore a pale pink square on
+      a near-black header, with near-black `accent-foreground` text on it.
+
+   --color-muted IS remapped (#F1F5F9 light, #1E2430 dark), so it reads as "a
+   surface slightly off the header" in both themes, which is what a ghost
+   hover should be. The icon colour is pinned to --color-foreground so the
+   accent-foreground override cannot drag it to near-black in dark mode.
+
+   SPECIFICITY: Tailwind's `.hover\:bg-accent:hover` is 0,2,0; the selectors
+   below are 0,2,1 and 0,3,1, so they win without !important.
+
+   WRAPPED IN `@media (hover: hover)` so a touch device never applies it.
+   Without the guard a tap leaves the hover stuck on the button until the user
+   taps elsewhere — which is exactly what a stray coloured block behind the
+   icon looks like. */
+@media (hover: hover) {
+  .header-menu-btn > button:hover {
+    background-color: rgb(var(--color-muted));
+  }
+  .header-menu-btn > button:hover,
+  .header-menu-btn > button:hover * {
+    color: rgb(var(--color-foreground));
+  }
+}
+
+/* Touch: no lingering hover, but keep a brief press response so the tap is
+   acknowledged. */
+.header-menu-btn > button:active {
+  background-color: rgb(var(--color-muted));
+}
+
 /* Header brand (logo + "CRM" + byline).
    Hidden by default: on mobile the header renders its own compact brand block,
    and on desktop with the sidebar expanded the sidebar already shows the logo
@@ -82,11 +160,13 @@ select:focus {
        wordmark stayed pinned to the rail's edge no matter what value it was
        given. `space-x` never touches padding, so this holds.
 
-       The rail is 4rem and the collapse chevron overhangs its right edge by
-       0.75rem, so anything under 4.75rem gets clipped. 6rem leaves a ~1.25rem
-       gutter past the chevron — clear of it without the wide empty run that
-       7rem left. */
-    padding-left: 6rem;
+       This used to reserve 6rem to clear the 4rem rail plus the collapse
+       chevron that overhung it. BOTH OF THOSE ARE NOW SOMEONE ELSE'S JOB: the
+       hamburger sits before this element and already carries the offset past
+       the rail, and the chevron no longer exists. Keeping 6rem here stacked a
+       second full offset on top and pushed the wordmark into the middle of
+       the header. The gap to the button comes from the parent's `space-x-4`. */
+    padding-left: 0;
 
     /* Hidden via opacity/visibility rather than `display`, because `display`
        cannot be transitioned: switching it flipped the brand in and out

@@ -24,6 +24,41 @@ import { isMaskedUser } from "utils/permission";
 import { displayPhone, displayEmail, BLUR_CLASS } from "utils/privacy";
 import { useProject, useProjectOptions } from "hooks/useProjects";
 
+// The lead's three datetime fields. Declared once, at module scope, because
+// hydration and save MUST agree on the list: the form holds every date in
+// `datetime-local` form, and the save converts that back to Espo's UTC
+// string. A field missing from the hydration side keeps its raw Espo value in
+// state, which the save then re-reads as local time and shifts by the UTC
+// offset — silently, and again on every subsequent save.
+const DATE_FIELDS = ["cNextContactAt", "cSiteVisitAt", "cLeatReceivedAt"];
+
+/**
+ * Turns a lead record into form state.
+ *
+ * Shared by the two routes into edit mode — opening the drawer and
+ * cancelling an edit — because each one that maps the record by hand is
+ * another place the date conversion can be forgotten.
+ *
+ * Two mappings happen here:
+ *  - Dates: Espo's UTC string -> the `datetime-local` form the inputs need.
+ *  - Team: records carry `teamsIds: [...]` (plural array) while the form's
+ *    <Select> binds to a singular `teamId`, so the dropdown would otherwise
+ *    open blank and force the rep to re-pick.
+ * Everything else hydrates 1:1.
+ */
+const hydrateFromDeal = (record) => {
+  const deal = record || {};
+  const dates = {};
+  DATE_FIELDS.forEach((key) => {
+    if (key in deal) dates[key] = fromEspoToLocalInput(deal[key]);
+  });
+  return {
+    ...deal,
+    ...dates,
+    teamId: deal.teamId || deal.teamsIds?.[0] || "",
+  };
+};
+
 // Gradient tint per field icon. Full static class strings (not built at
 // runtime) so Tailwind's JIT can see and generate them.
 const ICON_TILE = {
@@ -136,7 +171,12 @@ const DealDrawer = ({
       lastName: "",
       phoneNumber: "+91",
       emailAddress: "",
-      whatsapp: "",
+      // `cWhatsapp`, NOT `whatsapp`. The Lead field is the custom `cWhatsapp`
+      // — that is what the WhatsApp button reads to build its wa.me link.
+      // This key used to be `whatsapp`, which matches no Lead field: the input
+      // never hydrated on edit, and anything typed into it was sent under a
+      // name Espo ignores, so the number silently vanished on save.
+      cWhatsapp: "",
       addressCity: "",
       cProject: "",
       cClientNomen: "",
@@ -145,7 +185,14 @@ const DealDrawer = ({
       cLeatReceivedAt: fromEspoToLocalInput(new Date()),
       cPreference: "",
       assignedUserId: u?.id || "",
-      teamId: u?.teamIds || u?.teamIds?.[0] || "",
+      // A SINGLE id, not the array. This read `u?.teamIds || u?.teamIds?.[0]`,
+      // whose first branch wins whenever the user has any teams at all — so
+      // the <Select> was handed an array. Latent until now because the
+      // on-open effect below overwrites it before the form is shown, but it
+      // would have sent `teamsIds: [[...]]` if that order ever changed.
+      // `teamsIds` is also checked first, since that is the field EspoCRM
+      // actually returns on a user.
+      teamId: u?.teamsIds?.[0] || u?.teamIds?.[0] || "",
       status: "",
       source: "ACL",
       cSubSource: "",
@@ -257,7 +304,7 @@ const DealDrawer = ({
         lastName: "",
         phoneNumber: "+91",
         emailAddress: "",
-        whatsapp: "",
+        cWhatsapp: "", // see the initial state above
         addressCity: "",
         cProject: "",
         cClientNomen: "",
@@ -280,15 +327,7 @@ const DealDrawer = ({
       });
       setIsEditing(true); // form open
     } else if (deal && mode === "view") {
-      // Lead records store the team as `teamsIds: [...]` (plural array),
-      // not the singular `teamId` field the form's <Select> binds to. Spread
-      // the raw deal so every other field hydrates 1:1, then explicitly map
-      // teamsIds[0] -> teamId so the Team dropdown pre-selects on edit
-      // instead of forcing the rep to re-pick.
-      setFormData({
-        ...deal,
-        teamId: deal.teamId || deal.teamsIds?.[0] || "",
-      });
+      setFormData(hydrateFromDeal(deal));
       setIsEditing(false);
     }
   }, [deal, mode, isOpen]);
@@ -705,14 +744,55 @@ const DealDrawer = ({
       toast.error("Name is required");
       return;
     }
-    const payload = {
-      ...formData,
-      name: fullName,
-      cNextContactAt: toEspoDateTime(formData.cNextContactAt),
-      cSiteVisitAt: toEspoDateTime(formData.cSiteVisitAt),
-      cLeatReceivedAt: toEspoDateTime(formData.cLeatReceivedAt),
-      teamsIds: formData.teamId ? [formData.teamId] : formData.teamsIds,
-    };
+    /* Only the fields this form actually edits.
+     *
+     * The payload used to spread the whole of `formData`, and in edit mode
+     * `formData` IS the lead record (hydrated as `{ ...deal }`). So every PUT
+     * echoed the entire list row back to the server: `createdAt`,
+     * `modifiedAt`, the `*Name` link labels, id fields — and `cStatusObj`,
+     * the status history the Reports and Team Performance pages are built
+     * from. Writing derived and read-only values back while someone edits a
+     * phone number is how that history quietly loses its shape, and it is
+     * invisible until a report disagrees with itself.
+     *
+     * The list below is exactly the set of keys the form's inputs write (one
+     * per handleChange / handleSelectChange call), minus `teamId`, which is
+     * form-only and goes out as the `teamsIds` array EspoCRM expects. Add a
+     * field here when you add an input for it, or its edits will not save.
+     */
+    const EDITED_FIELDS = [
+      "firstName",
+      "lastName",
+      "phoneNumber",
+      "emailAddress",
+      "cWhatsapp",
+      "addressCity",
+      "cProject",
+      "cClientNomen",
+      "cProjectNomen",
+      "cPreference",
+      "assignedUserId",
+      "status",
+      "source",
+      "cSubSource",
+      "description",
+      "industry",
+    ];
+    const payload = { name: fullName };
+    // Present-key test, not a truthiness test: a field the user has CLEARED
+    // must still be sent (as "") so the server clears it, while a field this
+    // record never carried stays absent and is therefore left untouched.
+    EDITED_FIELDS.forEach((key) => {
+      if (key in formData) payload[key] = formData[key];
+    });
+    DATE_FIELDS.forEach((key) => {
+      if (key in formData) payload[key] = toEspoDateTime(formData[key]);
+    });
+    // Unchanged from before: a chosen team wins, otherwise keep whatever the
+    // record already had.
+    payload.teamsIds = formData.teamId
+      ? [formData.teamId]
+      : formData.teamsIds;
     try {
       if (mode === "add") {
         await onCreate(payload);
@@ -730,7 +810,21 @@ const DealDrawer = ({
       setIsEditing(false);
       onClose(); // close drawer after success
     } catch (error) {
+      // The two lines above are skipped, so the form stays open with the
+      // user's input intact and they can retry.
+      //
+      // The toast is the point of this block: a failed save used to log to
+      // the console and nothing else. For a CREATE the page's mutation
+      // reports it, but an UPDATE goes straight through `updateLead` with no
+      // handler of its own, so without this a rejected edit was invisible —
+      // the drawer simply stayed open with no explanation.
+      //
+      // `error.message` carries the server's own complaint (usually the
+      // specific field it rejected), which beats a generic line.
       console.error("Failed to save lead", error);
+      if (mode !== "add") {
+        toast.error(error?.message || "Failed to save this lead");
+      }
     }
   };
   const handleBulkUpdate = async (e) => {
@@ -1119,16 +1213,11 @@ const DealDrawer = ({
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    // Cancel: rehydrate via the same teamsIds[0]→teamId
-                    // mapping the mount effect uses, otherwise the next
-                    // Edit click renders datetime-local inputs blank
-                    // (`deal` carries raw EspoCRM datetime strings) and
-                    // the Team dropdown loses its selection.
+                    // Cancel: rehydrate through the same mapper the mount
+                    // effect uses, so the discarded edits are replaced by
+                    // correctly converted values rather than raw Espo ones.
                     if (isEditing) {
-                      setFormData({
-                        ...deal,
-                        teamId: deal.teamId || deal.teamsIds?.[0] || "",
-                      });
+                      setFormData(hydrateFromDeal(deal));
                     }
                     setIsEditing(!isEditing);
                   }}
@@ -1326,9 +1415,9 @@ const DealDrawer = ({
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <Input
                         label="Whatsapp"
-                        value={formData.whatsapp || ""}
+                        value={formData.cWhatsapp || ""}
                         onChange={(e) =>
-                          handleChange("whatsapp", e.target.value)
+                          handleChange("cWhatsapp", e.target.value)
                         }
                       />
                       <Input

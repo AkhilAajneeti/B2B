@@ -15,6 +15,11 @@ import { formatCreatedAt, getStatusBadge } from "./utils";
 const ImportTable = ({
   rows,
   isLoading,
+  // Request failed, with the error and a retry. Kept separate from the empty
+  // state on purpose — see the branches below.
+  isError = false,
+  error = null,
+  onRetry,
   selectedIds,
   isAllSelected,
   isIndeterminate,
@@ -99,6 +104,31 @@ const ImportTable = ({
                   <td className="p-4" />
                 </tr>
               ))
+            ) : isError ? (
+              /* A FAILED REQUEST IS NOT AN EMPTY LIST. Both used to render
+                 "No imports found", so a 403, a 500 or a filter the server
+                 rejected all read as "this account has never imported
+                 anything" — the one message that makes someone stop looking
+                 for the real problem. */
+              <tr>
+                <td colSpan={6} className="py-12 text-center">
+                  <p className="text-sm font-medium text-destructive">
+                    Could not load imports
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {error?.message || "Please try again."}
+                  </p>
+                  {onRetry && (
+                    <button
+                      type="button"
+                      onClick={onRetry}
+                      className="mt-3 rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                    >
+                      Retry
+                    </button>
+                  )}
+                </td>
+              </tr>
             ) : rows.length === 0 ? (
               <tr>
                 <td
@@ -163,6 +193,25 @@ const ImportTable = ({
               <div className="h-3 w-20 bg-gray-300/60 rounded" />
             </div>
           ))
+        ) : isError ? (
+          /* Same distinction as the desktop table above. */
+          <div className="py-12 text-center">
+            <p className="text-sm font-medium text-destructive">
+              Could not load imports
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {error?.message || "Please try again."}
+            </p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="mt-3 rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+              >
+                Retry
+              </button>
+            )}
+          </div>
         ) : rows.length === 0 ? (
           <div className="text-center text-muted-foreground py-12">
             No imports found
