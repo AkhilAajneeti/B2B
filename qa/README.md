@@ -10,24 +10,29 @@ No dependency is added: this uses the test runner built into Node 18+.
 
 ```bash
 # from the repo root
-TZ="Asia/Kolkata" node --test "qa/*.test.mjs"
+TZ="Asia/Kolkata" node --import ./qa/alias-hooks.mjs --test "qa/*.test.mjs"
 ```
 
 Quote the glob, and don't pass the bare directory (`node --test qa/` tries to
 load `qa` as a module and fails).
+
+`--import ./qa/alias-hooks.mjs` teaches Node the bare import specifiers Vite
+resolves (`services/...`, `utils/...`). Without it, any test that imports a
+module using one fails with ERR_MODULE_NOT_FOUND.
 
 Set `TZ` explicitly. Several checks are about UTC/local conversion, so they
 only mean anything against a known timezone. `Asia/Kolkata` matches where the
 CRM is used; the assertions derive the expected offset from `TZ` rather than
 hard-coding +5:30, so another zone still works.
 
-Expect **32 passing**.
+Expect **40 passing**.
 
 ## What each file covers
 
 | File | Covers |
 |---|---|
 | `logic.test.mjs` | **A** date round-trip (the Tasks fix, and the Leads drift below) · **B** lead-distribution semantics: paused members keep their number, Auto stays Auto, stable row order, the split maths · **C** contact masking for the restricted account |
+| `session-refresh.test.mjs` | The 30-day session's permission refresh: it must never end a session (network failure, 500, 401, malformed body all leave it intact), must not write another user's permissions, and must carry the legacy gateway's `secret` across |
 | `whitelist.test.mjs` | Two source-level guards on the Leads drawer: the save whitelist cannot drift from the form's inputs, and every edit-mode hydration goes through the date-converting mapper |
 
 ## The date drift is fixed, and stays fixed

@@ -368,10 +368,13 @@ const TeamsTab = () => {
     <div>
       {/* Team Overview */}
       <div className="lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-6">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center space-x-4">
-            <Icon name="Users" size={24} className="text-primary" />
-            <div>
+        {/* Header. Stacks below sm — same reason as the Users tab: the
+            heading pair could not shrink, so the action button was pushed
+            off the right edge of a phone. */}
+        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+            <Icon name="Users" size={24} className="shrink-0 text-primary" />
+            <div className="min-w-0">
               <h3 className="text-lg font-semibold text-card-foreground">
                 Team Management
               </h3>
@@ -386,6 +389,7 @@ const TeamsTab = () => {
               onClick={handleOpenCreate}
               iconName="UserPlus"
               iconPosition="left"
+              className="w-full shrink-0 sm:w-auto"
             >
               Create Team
             </Button>

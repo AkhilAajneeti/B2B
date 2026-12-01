@@ -679,10 +679,18 @@ const UserTab = () => {
           nested frames squeezing the content into the middle. The frame comes
           back from lg, where there is width to spare. */}
       <div className="lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-6">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center space-x-4">
-            <Icon name="Users" size={24} className="text-primary" />
-            <div>
+        {/* Header.
+            Stacks below sm. Side by side, the heading and its description
+            take all the width they want (neither could shrink) and pushed
+            the action button off the right edge of a phone — it rendered
+            half-visible and partly unreachable. From sm there is room for
+            the original row. */}
+        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+            <Icon name="Users" size={24} className="shrink-0 text-primary" />
+            {/* min-w-0 lets the text wrap instead of forcing the flex row
+                wider than its container. */}
+            <div className="min-w-0">
               <h3 className="text-lg font-semibold text-card-foreground">
                 User Management
               </h3>
@@ -717,7 +725,8 @@ const UserTab = () => {
                 setIsInviteModalOpen(true);
               }}
               iconName="UserPlus"
-              iconPosition="left" className="linearbg-1 text-white hover:text-white"
+              iconPosition="left"
+              className="linearbg-1 w-full shrink-0 text-white hover:text-white sm:w-auto"
             >
               Create User
             </Button>

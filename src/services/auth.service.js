@@ -316,6 +316,75 @@ export const buildLoginObject = ({ user, acl, token, secret }) => {
 };
 
 /**
+ * Re-syncs the signed-in user's profile, roles and ACL from the server.
+ *
+ * WHY THIS EXISTS. `acl` and `login_object` drive ProtectedRoute, RoleGuard,
+ * every `permission.js` check and the `aajneeti` contact masking — and until
+ * now they were written once, at login, and never again. That was tolerable
+ * while sessions lasted a day: a permission changed in EspoCRM took effect at
+ * the next morning's sign-in. With a 30-day session it would take up to a
+ * month, and a REVOKED permission would keep being honoured by that person's
+ * browser for just as long. The server still enforces correctly either way —
+ * what goes stale is the UI — but it makes permission changes look broken.
+ *
+ * WHAT IT DELIBERATELY DOES NOT DO:
+ *
+ *  - It does not write `auth_token` or `isAuthenticated`. The session itself
+ *    is not being re-established, only the profile attached to it.
+ *  - It does not call `persistSession`, because that resets elevation. A
+ *    background refresh must not silently revoke a step-up the user has
+ *    already passed, or the next export would demand a fresh code for no
+ *    reason the user can see.
+ *  - It NEVER ends the session. A refresh failing is not evidence the token
+ *    is dead — it is far more likely a flaky connection — and logging someone
+ *    out mid-task over a background request would be a worse bug than the
+ *    stale permissions this fixes. A genuinely dead token still gets caught:
+ *    the next real request comes back 401 and `handleUnauthorized` runs.
+ *
+ * @returns {boolean} true if the stored permissions were updated.
+ */
+export const refreshSessionUser = async () => {
+  let token;
+  let stored;
+  try {
+    token = localStorage.getItem("auth_token");
+    stored = JSON.parse(localStorage.getItem("login_object") || "null");
+  } catch {
+    return false; // storage unreadable — nothing to refresh against
+  }
+
+  if (!token || !stored?.id) return false;
+
+  try {
+    const { user, acl } = await loadSessionUser(token);
+    const enriched = await enrichUser(user, token);
+
+    // Identity must not change under a live session. If the server answers
+    // for a different user, something is wrong (a token swapped between
+    // tabs, a proxy serving a cached response) and quietly rewriting the
+    // stored permissions to someone else's is the worst possible response.
+    if (String(enriched?.id || user?.id) !== String(stored.id)) return false;
+
+    const loginObject = buildLoginObject({
+      user: enriched,
+      acl,
+      token,
+      // Carried over, not re-fetched: on the legacy gateway the secret is
+      // issued once at login and `/App/user` never returns it.
+      secret: stored.secret,
+    });
+
+    localStorage.setItem("login_object", JSON.stringify(loginObject));
+    if (acl) localStorage.setItem("acl", JSON.stringify(acl));
+    return true;
+  } catch {
+    // Offline, server hiccup, or an expired token. All three are handled by
+    // leaving the session exactly as it was — see the note above.
+    return false;
+  }
+};
+
+/**
  * Fills in role names when the login payload omitted them.
  *
  * `rolesNames` drives every `Roles: Owner` gate in the app, and neither
