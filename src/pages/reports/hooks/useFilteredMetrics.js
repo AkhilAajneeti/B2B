@@ -5,7 +5,7 @@
  * reflects the FULL filtered dataset, not the paginated table response.
  *
  * The query includes:
- *   - base filters (date, source, assigned user, search)
+ *   - base filters (date, project, source, assigned user, search, team)
  *   - the card's own status
  *
  * The cards deliberately DO NOT inherit the page-level status filter: each card
@@ -20,6 +20,7 @@
 import { useMemo } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { fetchLeadsCount } from "services/leads.service";
+import { projectExactLeadCondition } from "pages/campaigns/utils/leadScope";
 
 // Card definitions — single source of truth for what each tile means.
 // Each status gets a distinct hue + a two-stop "burst" gradient for the icon
@@ -233,6 +234,33 @@ const buildBaseWhere = (filters = {}) => {
   if (filters.search) {
     where.push({ type: "like", attribute: "name", value: `%${filters.search}%` });
   }
+  // 🔹 PROJECT — mirrors leads.service's own handling, and MUST keep mirroring
+  // it. The cards and the table below them are two separate queries over the
+  // same filter object; when one honours a filter and the other does not, the
+  // page quietly contradicts itself. That is exactly what happened here: the
+  // project filter narrowed the table to 85 while "All Leads" still read 110,
+  // with no indication which was right.
+  //
+  // A value PICKED from the dropdown carries `cProjectRef` and matches
+  // EXACTLY, so one project cannot drag in another whose name merely extends
+  // it. Hand-typed text has no ref and keeps the loose `contains` behaviour.
+  //
+  // The nested `or` this produces is safe here: fetchLeadsCount's serializer
+  // is recursive (see its own note on why a flat version silently returned
+  // empty result sets).
+  const projectCondition = filters.cProjectRef
+    ? projectExactLeadCondition(filters.cProjectRef)
+    : null;
+  if (projectCondition) {
+    where.push(projectCondition);
+  } else if (filters.cProject) {
+    where.push({
+      type: "like",
+      attribute: "cProject",
+      value: `%${filters.cProject}%`,
+    });
+  }
+
   if (filters.source) {
     where.push({ type: "equals", attribute: "source", value: filters.source });
   }
