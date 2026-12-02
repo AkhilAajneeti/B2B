@@ -5,6 +5,7 @@ import Input from "../../../components/ui/Input";
 import Select from "../../../components/ui/Select";
 import { fetchUser } from "services/user.service";
 import { useTeams } from "hooks/useTeams";
+import { useProjectOptions } from "hooks/useProjects";
 import RoleGuard from "components/RoleGuard";
 import { isMaskedUser } from "utils/permission";
 import { todayLocal } from "../../../utils/dateFilter";
@@ -36,6 +37,30 @@ const FilterControls = ({
     onFiltersChange({
       ...filters,
       [key]: value,
+    });
+  };
+
+  // Project list for the Project dropdown — the same cached CProjects records
+  // the Leads filter uses, so opening Reports after Leads costs no fetch.
+  const { options: projectOptions, isLoading: projectsLoading } =
+    useProjectOptions();
+
+  /**
+   * Picking a project stores TWO things, exactly as the Leads filter does:
+   *   - `cProject`     the label. Drives the pill and the free-text fallback.
+   *   - `cProjectRef`  the CProjects record behind it, which leads.service
+   *                    turns into an EXACT match across the several project
+   *                    fields a lead can carry.
+   *
+   * They are written together so they can never disagree — a stale ref with a
+   * cleared label would filter invisibly.
+   */
+  const handleProjectChange = (value) => {
+    const match = projectOptions.find((option) => option.value === value);
+    onFiltersChange({
+      ...filters,
+      cProject: value || "",
+      cProjectRef: match?.project || null,
     });
   };
 
@@ -151,6 +176,20 @@ const FilterControls = ({
         label: "Team",
         value: m?.label || filters.team,
         onRemove: () => handleFilterChange("team", ""),
+      });
+    }
+    if (filters?.cProject) {
+      // Show the short projectNomen the rest of the app uses, not the long
+      // concatenated name stored on the record.
+      const m = projectOptions.find((o) => o.value === filters.cProject);
+      pills.push({
+        key: "cProject",
+        label: "Project",
+        value: m?.label || filters.cProject,
+        // Clears the REF too — otherwise the exact-match filter survives with
+        // no pill on screen to explain why the result set is narrowed.
+        onRemove: () =>
+          onFiltersChange({ ...filters, cProject: "", cProjectRef: null }),
       });
     }
     if (filters?.dateType) {
@@ -286,6 +325,24 @@ const FilterControls = ({
           options={statusOptions}
           value={filters?.status || ""}
           onChange={(value) => handleFilterChange("status", value)}
+        />
+
+        {/* Project — same searchable dropdown as the Leads filter. A plain
+            text box could not separate two projects differing only at the end
+            of the name (".. Phase 1" / ".. Phase 2"); `wrapOptions` plus the
+            wider panel keep those tails visible, and `allowCustomValue` keeps
+            free-text search for anything not in the list. */}
+        <Select
+          placeholder="Project Name"
+          options={projectOptions}
+          value={filters?.cProject || ""}
+          onChange={handleProjectChange}
+          searchable
+          clearable
+          allowCustomValue
+          wrapOptions
+          dropdownClassName="min-w-[320px]"
+          loading={projectsLoading}
         />
 
         <Select

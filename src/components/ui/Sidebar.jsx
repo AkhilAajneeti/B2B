@@ -113,6 +113,74 @@ const DEFAULT_NAV_ICON_STYLE = {
   bar: "bg-slate-400",
 };
 
+/**
+ * The dashboard's hero gradient, reused VERBATIM.
+ *
+ * Same three stops and the same 135° angle as the "needs you today" count
+ * tile, so the sidebar and the dashboard are visibly the same product rather
+ * than two palettes that happen to share a red.
+ *
+ * Two strengths, and the pairing is the point: thirteen fully saturated tiles
+ * would be a wall of colour — the exact problem the eleven-hue rainbow had.
+ * Idle rows wear a 15%-alpha wash of the same ramp, and the full gradient
+ * arrives only under the pointer, so the colour marks intent instead of
+ * shouting continuously.
+ */
+/**
+ * The panel background: an ORANGE wash.
+ *
+ * Deliberately orange only. The first pass carried the dashboard tile's full
+ * ramp (amber -> red -> brand maroon); the maroon stop made the lower half of
+ * the panel read as a second brand surface competing with the #8D022E footer
+ * directly beneath it.
+ *
+ * Runs BOTTOM to TOP: white at the head, deepening to orange at the foot.
+ * The white stop is opaque enough to cover the cream base, so the logo area
+ * reads as clean white and the colour builds as the eye travels down into the
+ * maroon footer.
+ *
+ * Alphas are low because the nav labels are dark text. At full strength
+ * orange puts `text-slate-600` at roughly 2:1, which is unreadable; the whole
+ * sidebar would have to flip to white text, and the cream logo and the
+ * maroon footer were both drawn for a light panel. At these values every
+ * label stays above 7:1.
+ */
+const SIDEBAR_GRADIENT_BG = [
+  "linear-gradient(180deg,",
+  "#FFFFFF 0%,",
+  "rgba(255,255,255,0.75) 18%,",
+  "rgba(255,255,255,0.15) 38%,",
+  "rgba(245,158,11,0.12) 68%,",
+  "rgba(249,115,22,0.22) 100%)",
+].join(" ");
+
+/**
+ * Which group each row belongs to.
+ *
+ * Thirteen flat items overflowed the panel and forced a scrollbar for the
+ * sake of two rows. Grouping gives the eye three short lists instead of one
+ * long one, and the headings double as the vertical rhythm that the removed
+ * icon tiles used to provide.
+ *
+ * Keyed by path rather than written onto the items so the nav array — with
+ * its per-item permission flags and its commented-out entries — stays
+ * untouched. A path missing from here simply gets no heading.
+ */
+const NAV_SECTIONS = {
+  "/dashboard": "Work",
+  "/leads": "Work",
+  "/inactive-leads": "Work",
+  "/campaigns": "Work",
+  "/pipeline": "Work",
+  "/sitevisite": "Work",
+  "/tasks": "Work",
+  "/activities": "Insights",
+  "/reports": "Insights",
+  "/team-performance": "Insights",
+  "/import": "Account",
+  "/settings": "Account",
+  "/help": "Account",
+};
 const Sidebar = ({ isOpen = false, onClose }) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -332,8 +400,14 @@ const Sidebar = ({ isOpen = false, onClose }) => {
         id="app-sidebar"
         className={`
           fixed top-0 left-0 h-full w-64 ${collapsed ? "lg:w-16" : "lg:w-64"} border-r border-border z-50 lg:z-30
-          bg-gradient-to-b from-[#FFFDF8] via-[#FFF8EE] to-[#FFEFDC]
-          dark:from-sidebar dark:via-sidebar dark:to-background
+          ${/* Cream BASE. The dashboard's gradient goes on top of it, in the
+               layer below — as a background it has to be a wash rather than
+               a paint, or the dark nav labels stop being readable. */ ""}
+          bg-[#FFFDF8] dark:bg-sidebar
+          ${/* isolate + overflow-hidden so the decorative bursts below can
+               bleed past the panel edges without escaping it, and so their
+               -z-10 sits above the panel background but under the nav. */ ""}
+          isolate overflow-hidden
           transform transition-all duration-300 ease-out
           ${isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
         `} >
@@ -342,7 +416,47 @@ const Sidebar = ({ isOpen = false, onClose }) => {
             cannot shrink into the rail it collapses. Its 0.75rem overhang is
             why .header-brand in index.css reserved 6rem of padding; that
             reservation went with it. */}
-        <div className="flex flex-col h-full">
+        {/* BURST LAYER — purely decorative, painted behind the nav.
+            Two soft radial glows, both orange-family and both in the LOWER
+            half: amber at mid-right, deeper orange at the foot. A third sat
+            top-left behind the logo and has been removed — the gradient now
+            runs to white at the head, and a glow there fought it.
+
+            At the edges and at low alpha on purpose: a glow across the middle
+            would reproduce the muddiness of the original cream gradient.
+            These give the panel depth where nothing is written.
+
+            Scales with the collapsed rail for free, because every position is
+            a percentage. Dimmed in dark mode, where the same alphas read far
+            hotter against #121620. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 dark:opacity-50"
+        >
+          {/* THE GRADIENT — white at the head, orange at the foot. Sits
+              under the glows, which read as highlights on it rather than as
+              blobs on a flat panel. */}
+          <div
+            className="absolute inset-0"
+            style={{ backgroundImage: SIDEBAR_GRADIENT_BG }}
+          />
+          <div
+            className="absolute -right-20 top-1/3 h-56 w-56 rounded-full blur-3xl"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(245,158,11,0.14), transparent 70%)",
+            }}
+          />
+          <div
+            className="absolute -bottom-24 -left-10 h-60 w-60 rounded-full blur-3xl"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(249,115,22,0.22), transparent 70%)",
+            }}
+          />
+        </div>
+
+        <div className="relative flex flex-col h-full">
           {/* Header */}
           <div
             className={`flex items-center justify-between p-6 border-b border-border ${
@@ -400,7 +514,11 @@ const Sidebar = ({ isOpen = false, onClose }) => {
           </div>
 
           {/* Navigation */}
-          <nav className="flex-1 overflow-y-auto py-4">
+          {/* Thin scrollbar, matching the lists elsewhere in the app. The
+              default chrome one was a full-width grey trough running the
+              height of the panel — a lot of furniture for the two rows that
+              actually overflow. */}
+          <nav className="flex-1 overflow-y-auto py-4 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/70 [&::-webkit-scrollbar-track]:bg-transparent">
             <div className="px-3 space-y-1">
               {navigationItems
                 ?.filter((item) => {
@@ -420,14 +538,43 @@ const Sidebar = ({ isOpen = false, onClose }) => {
                   if (item.hideWhenMasked && isMaskedUser()) return false;
                   return true;
                 })
-                .map((item) => {
+                .map((item, i, visible) => {
                 const isActive = location?.pathname === item?.path;
                 const iconStyle =
                   NAV_ICON_STYLES[item?.path] || DEFAULT_NAV_ICON_STYLE;
 
+                // Heading whenever the group changes. Derived from the
+                // FILTERED list, so a section whose only rows are hidden by
+                // permission never leaves a heading stranded above nothing.
+                const section = NAV_SECTIONS[item?.path];
+                const showSection =
+                  section && section !== NAV_SECTIONS[visible[i - 1]?.path];
+
                 return (
+                  <React.Fragment key={item?.path}>
+                  {showSection && (
+                    <>
+                      {/* A hairline above every group but the first, so the
+                          three lists are separated whether or not the words
+                          are on screen. */}
+                      <div
+                        className="mx-3 mt-3 border-t border-slate-900/[0.06] first:hidden"
+                        aria-hidden="true"
+                      />
+                      {/* The word itself needs width, so the collapsed rail
+                          drops it and keeps only the rule above. The mobile
+                          drawer is never a rail, hence lg: and not a bare
+                          hidden. */}
+                      <p
+                        className={`px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 ${
+                          collapsed ? "lg:hidden" : ""
+                        }`}
+                      >
+                        {section}
+                      </p>
+                    </>
+                  )}
                   <button
-                    key={item?.path}
                     onClick={() => handleNavigation(item?.path)}
                     title={item?.label}
                     className={`
@@ -491,7 +638,10 @@ const Sidebar = ({ isOpen = false, onClose }) => {
                     <div className="flex items-center gap-3 min-w-0">
                       {/* Icon tile. Giving the glyph its own surface makes the
                           list read as designed rows rather than floating
-                          icons, and gives the hover somewhere to land. */}
+                          icons, and gives the hover somewhere to land. The
+                          tile is slightly translucent so the orange gradient
+                          behind the panel shows through rather than being
+                          blocked out by thirteen opaque white squares. */}
                       <span
                         className={`
                           grid h-8 w-8 shrink-0 place-items-center rounded-lg
@@ -549,6 +699,7 @@ const Sidebar = ({ isOpen = false, onClose }) => {
                       </span>
                     )}
                   </button>
+                  </React.Fragment>
                 );
               })}
             </div>

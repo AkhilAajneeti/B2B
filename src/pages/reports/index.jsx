@@ -42,6 +42,14 @@ const Reports = () => {
     dateType: "",        // 👈 NEW (today, before, between, etc.)
     closeDateFrom: "",
     closeDateTo: "",
+    // Project, same pair the Leads filter uses: `cProject` is the label (it
+    // drives the pill and the free-text fallback) and `cProjectRef` is the
+    // CProjects record behind it, which leads.service turns into an EXACT
+    // match across every project field a lead can carry. Both go to the
+    // backend untouched via `filtersForBackend`, so the table AND the metric
+    // cards honour the filter without further wiring.
+    cProject: "",
+    cProjectRef: null,
   });
 
   // useEffect(() => {
@@ -72,6 +80,10 @@ const Reports = () => {
       team: "",
       closeDateFrom: "",
       closeDateTo: "",
+      // Cleared as a PAIR. Leaving `cProjectRef` behind would keep filtering
+      // on an exact project match with no pill on screen to explain it.
+      cProject: "",
+      cProjectRef: null,
     });
     // `page` is what the query + pagination actually bind to; clearing filters
     // previously reset only the legacy `currentPage`, stranding the user on a

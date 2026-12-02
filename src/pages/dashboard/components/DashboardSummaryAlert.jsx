@@ -140,7 +140,7 @@ const playChime = () => {
   }
 };
 
-const NotificationRow = ({ deal, variant, onClick }) => {
+const NotificationRow = ({ deal, variant, onClick, hideDueTime = false }) => {
   const masked = isMaskedUser();
   const fullTitle = deal.title || "Untitled Lead";
 
@@ -184,7 +184,11 @@ const NotificationRow = ({ deal, variant, onClick }) => {
       // The colour lives in a single left stripe (severity); the rest of the
       // row stays neutral so 24 overdue rows read as 24 distinct rows instead
       // of a wall of red.
-      className="group relative flex w-full cursor-pointer items-center gap-3 overflow-hidden rounded-xl border border-border bg-card py-2.5 pl-4 pr-2.5 text-left transition-all hover:-translate-y-px hover:border-primary/40 hover:shadow-[0_8px_22px_-12px_rgba(15,23,42,0.25)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      /* Hover echoes the Activity Funnel's stage tiles: a 1px lift and a
+         warm glow rather than a grey drop shadow, so the two blocks feel
+         like one system. The glow is brand-tinted, which also makes the
+         hovered row obviously the active one in a list of ten. */
+      className="group relative flex w-full cursor-pointer items-center gap-3 overflow-hidden rounded-xl border border-border bg-card py-2.5 pl-4 pr-2.5 text-left transition-all duration-200 ease-premium hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_14px_30px_-16px_rgba(172,35,52,0.55)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
       title={fullTitle}
     >
       <span
@@ -195,7 +199,15 @@ const NotificationRow = ({ deal, variant, onClick }) => {
       {/* Initials, so a list of ten rows is scannable by shape before it is
           read. Hidden on the narrowest phones, where the width is better
           spent on the name. */}
-      <span className="hidden h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-bold text-muted-foreground sm:grid">
+      {/* Tinted to match the row's severity stripe rather than flat grey, so
+          a scan down the avatars alone reads the urgency gradient. */}
+      <span
+        className={`hidden h-9 w-9 shrink-0 place-items-center rounded-full text-[11px] font-bold ring-1 ring-inset sm:grid ${
+          variant === "overdue"
+            ? "bg-red-50 text-red-700 ring-red-100 dark:text-red-300"
+            : "bg-orange-50 text-orange-700 ring-orange-100 dark:text-orange-300"
+        }`}
+      >
         {initials}
       </span>
 
@@ -214,7 +226,10 @@ const NotificationRow = ({ deal, variant, onClick }) => {
             </span>
           )}
           {projectName && <span className="truncate">{projectName}</span>}
-          {dueDateTime && (
+          {/* Hidden when every visible row shares this time — the header
+              states it once instead. The `title` on the urgency chip still
+              carries the exact value for anyone who wants it. */}
+          {dueDateTime && !hideDueTime && (
             <span className="inline-flex items-center gap-1">
               <Icon name="CalendarClock" size={10} />
               {dueDateTime}
@@ -377,19 +392,82 @@ const DashboardSummaryAlert = () => {
     Math.max(0, LIST_LIMIT - dueTodayShown.length),
   );
 
+  // When every visible row falls due at the SAME time — which is the normal
+  // case, because follow-ups get set on the hour — printing "02 Dec, 05:00 pm"
+  // on all ten rows is ten copies of one fact. Say it once, in the header, and
+  // let the rows carry only what differs between them.
+  const shownDeals = [...dueTodayShown, ...overdueShown];
+  const distinctDueTimes = new Set(
+    shownDeals.map((d) => formatDueDateTime(d.nextContactDate)).filter(Boolean),
+  );
+  const sharedDueTime =
+    distinctDueTimes.size === 1 ? [...distinctDueTimes][0] : null;
+
+  // The counts above are the real totals; the list is capped at LIST_LIMIT.
+  // Without this the header said "28 follow-ups" over four rows and left the
+  // gap unexplained.
+  const totalUrgent = urgent.dueToday.length + urgent.overdue.length;
+  const isTruncated = shownDeals.length < totalUrgent;
+
+  // Both buckets present → the per-bucket counts tell the reader something
+  // the hero total cannot. Only one → they would restate it.
+  const hasSplit = urgent.dueToday.length > 0 && urgent.overdue.length > 0;
+
   return (
     <AnimatePresence>
       <motion.div
         initial={{ opacity: 0, y: -8 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -8 }}
-        className="relative bg-gradient-to-r from-primary/10 via-primary/5 to-transparent border border-primary/20 rounded-xl p-2.5 sm:p-4"
+        /* A PLAIN CARD, like everything else on this dashboard.
+           It used to be washed in `primary/10` — the brand red — which made a
+           routine list of today's follow-ups read as an error bar across the
+           top of the page, every day. Red now appears only where it carries
+           meaning: the per-row severity stripe and the urgency text. The tint
+           was also a second surface underneath the white rows, the only place
+           on the dashboard with two stacked backgrounds. */
+        className="relative rounded-xl border border-border bg-card p-2.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_2px_8px_rgba(16,24,40,.05)] sm:p-4"
       >
         {/* Mobile reserves space only for the X (8 = 2rem). Desktop also makes
             room for the absolute-positioned View pipeline pill (36 = 9rem). */}
         <div className="flex items-start gap-2 sm:gap-3 pr-9 sm:pr-36">
-          <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0">
-            <Icon name="BellRing" size={20} className="text-primary" />
+          {/* HERO COUNT.
+              The focal point of the panel, and deliberately the only
+              saturated thing in it: a burst-gradient tile in the same
+              language as the Activity Funnel's stage tiles directly below —
+              two-stop 135° gradient, radial glow behind it, white glyph.
+              Putting the colour HERE rather than on the card means the panel
+              reads as "one important number" instead of as a warning bar, and
+              the rows stay legible against a white surface.
+              The number, not the bell, is the thing worth looking at. */}
+          <div className="relative h-14 w-14 shrink-0 sm:h-[4.5rem] sm:w-[4.5rem]">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-3 rounded-full opacity-70 blur-2xl"
+              style={{
+                background:
+                  "radial-gradient(circle, rgba(249,115,22,0.45), transparent 70%)",
+              }}
+            />
+            <div
+              className="relative grid h-full w-full place-items-center rounded-2xl text-white shadow-[0_10px_24px_-10px_rgba(172,35,52,0.75)]"
+              style={{
+                backgroundImage:
+                  "linear-gradient(135deg, #F59E0B 0%, #EF4444 45%, #AC2334 100%)",
+              }}
+            >
+              <span className="text-xl font-extrabold leading-none tabular-nums tracking-tight sm:text-[1.75rem]">
+                {totalUrgent}
+              </span>
+              <span className="mt-0.5 text-[8px] font-bold uppercase tracking-[0.12em] opacity-90 sm:text-[9px]">
+                Today
+              </span>
+            </div>
+            {/* The bell survives as a small badge — it still says "this is a
+                reminder" without taking the lead role. */}
+            <span className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-card shadow-sm ring-1 ring-black/5">
+              <Icon name="BellRing" size={11} className="text-primary" />
+            </span>
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
@@ -410,8 +488,11 @@ const DashboardSummaryAlert = () => {
                 </span>
               ) : null}
             </div>
+            {/* The hero tile already states the total, so the split is only
+                worth printing when there IS a split. With one category it
+                would just say 28 twice. */}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-1 mb-3">
-              {urgent.dueToday.length > 0 && (
+              {hasSplit && urgent.dueToday.length > 0 && (
                 <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
                   <Icon
                     name="CalendarClock"
@@ -426,7 +507,7 @@ const DashboardSummaryAlert = () => {
                     : "follow-ups today"}
                 </span>
               )}
-              {urgent.overdue.length > 0 && (
+              {hasSplit && urgent.overdue.length > 0 && (
                 <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
                   <Icon name="AlertCircle" size={14} className="text-red-600 dark:text-red-300" />
                   <span className="font-bold text-red-600 dark:text-red-300">
@@ -435,6 +516,31 @@ const DashboardSummaryAlert = () => {
                   {urgent.overdue.length === 1
                     ? "overdue lead"
                     : "overdue leads"}
+                </span>
+              )}
+              {/* With no split the hero carries the figure, so this names
+                  what the figure counts — without repeating it. */}
+              {!hasSplit && totalUrgent > 0 && (
+                <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <Icon
+                    name={urgent.overdue.length > 0 ? "AlertCircle" : "CalendarClock"}
+                    size={14}
+                    className={
+                      urgent.overdue.length > 0
+                        ? "text-red-600 dark:text-red-300"
+                        : "text-orange-600 dark:text-orange-300"
+                    }
+                  />
+                  {urgent.overdue.length > 0
+                    ? `overdue lead${totalUrgent === 1 ? "" : "s"}`
+                    : `follow-up${totalUrgent === 1 ? "" : "s"} today`}
+                </span>
+              )}
+              {/* Said once here rather than on every row below. */}
+              {sharedDueTime && (
+                <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <Icon name="Clock" size={14} className="text-muted-foreground" />
+                  all due {sharedDueTime}
                 </span>
               )}
             </div>
@@ -448,6 +554,7 @@ const DashboardSummaryAlert = () => {
                   key={`t-${deal.id}`}
                   deal={deal}
                   variant="dueToday"
+                  hideDueTime={Boolean(sharedDueTime)}
                   onClick={() => openLead(deal.id)}
                 />
               ))}
@@ -456,10 +563,20 @@ const DashboardSummaryAlert = () => {
                   key={`o-${deal.id}`}
                   deal={deal}
                   variant="overdue"
+                  hideDueTime={Boolean(sharedDueTime)}
                   onClick={() => openLead(deal.id)}
                 />
               ))}
             </div>
+
+            {/* The header counts the real totals, the list is capped at ten.
+                Without this line the panel said "28 follow-ups" above four
+                rows and left the reader to wonder where the rest went. */}
+            {isTruncated && (
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                Showing {shownDeals.length} of {totalUrgent}
+              </p>
+            )}
 
             {/* Mobile-only View pipeline button. On sm+ this lives in the
                 top-right action cluster instead.
@@ -492,7 +609,9 @@ const DashboardSummaryAlert = () => {
           <button
             type="button"
             onClick={() => navigate("/pipeline")}
-            className="hidden sm:inline-flex items-center gap-1.5 pl-2.5 pr-3 py-1.5 rounded-full bg-card border border-primary/30 text-primary text-xs font-semibold shadow-sm hover:bg-primary hover:text-white hover:border-primary hover:shadow-[0_6px_20px_-8px_rgba(99,102,241,0.45)] transition-all"
+            /* Hover glow was indigo (99,102,241) — a stray colour that
+               belongs to no part of this palette. Now the brand red. */
+            className="hidden sm:inline-flex items-center gap-1.5 pl-2.5 pr-3 py-1.5 rounded-full bg-card border border-primary/30 text-primary text-xs font-semibold shadow-sm hover:bg-primary hover:text-white hover:border-primary hover:shadow-[0_6px_20px_-8px_rgba(172,35,52,0.45)] transition-all"
             aria-label="Open pipeline"
           >
             <Icon name="Kanban" size={14} />
