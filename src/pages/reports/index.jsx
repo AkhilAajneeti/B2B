@@ -17,23 +17,23 @@ import DealsTable from "./components/DealsTable";
 import { useNewLeads } from "hooks/useLeads";
 import { useTeamUsers } from "hooks/useTeams";
 import { useFilteredMetrics } from "./hooks/useFilteredMetrics";
+import { isMaskedUser } from "utils/permission";
 
 const Reports = () => {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  // Persist filters / sort / page across navigation, exactly as the Leads
+  // page does (pages/deals/index.jsx, key "deals.tableState"). A rep who
+  // filters a report, opens a lead to check something and comes back expects
+  // the report still filtered — losing it means re-picking a project, a date
+  // range and a status every single time.
+  //
+  // sessionStorage, not localStorage: the filters should survive navigation
+  // and a refresh, but not outlive the tab. A filter restored days later,
+  // with no memory of setting it, reads as "the report is broken".
+  //
+  // Cleared only by the Clear-all button or closing the tab.
+  const REPORTS_STATE_KEY = "reports.tableState";
 
-  const [source, setSource] = useState([]);
-  const [status, setStatus] = useState([]);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
-  const [limit, setLimit] = useState(20);
-  const [page, setPage] = useState(1);
-  const [selectedDeals, setSelectedDeals] = useState([]);
-  const [showAnalytics, setShowAnalytics] = useState(false);
-  const [sortConfig, setSortConfig] = useState({
-    key: "createdAt",
-    direction: "desc",
-  });
-  const [filters, setFilters] = useState({
+  const DEFAULT_FILTERS = {
     search: "",
     status: "",
     source: "",
@@ -50,6 +50,48 @@ const Reports = () => {
     // cards honour the filter without further wiring.
     cProject: "",
     cProjectRef: null,
+  };
+  const DEFAULT_SORT = { key: "createdAt", direction: "desc" };
+
+  const loadPersistedState = () => {
+    try {
+      const raw = sessionStorage.getItem(REPORTS_STATE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null; // storage disabled — the page still works, just forgetful
+    }
+  };
+  const persisted = loadPersistedState();
+
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  const [source, setSource] = useState([]);
+  const [status, setStatus] = useState([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [limit, setLimit] = useState(20);
+  // Restored with the filters — coming back to page 3 of a filtered report
+  // and landing on page 1 is the same loss of place, just smaller.
+  const [page, setPage] = useState(persisted?.page || 1);
+  const [selectedDeals, setSelectedDeals] = useState([]);
+  const [showAnalytics, setShowAnalytics] = useState(false);
+
+  const [sortConfig, setSortConfig] = useState(
+    persisted?.sortConfig || DEFAULT_SORT,
+  );
+  const [filters, setFilters] = useState(() => {
+    // Spread over the defaults, not used raw: a value stored before a filter
+    // existed — or after one was removed — must not leave the object missing
+    // keys the rest of the page reads.
+    const restored = { ...DEFAULT_FILTERS, ...(persisted?.filters || {}) };
+
+    // Restricted accounts have no Source control on this page, so a stored
+    // value would keep narrowing the report with nothing on screen to clear
+    // it — which reads as "leads are missing". Same guard the Leads page
+    // applies to its own withheld filters.
+    if (isMaskedUser()) restored.source = "";
+
+    return restored;
   });
 
   // useEffect(() => {
@@ -70,21 +112,31 @@ const Reports = () => {
   const handleSidebarToggle = () => {
     setIsSidebarOpen(!isSidebarOpen);
   };
+  // Write the state back on every change, so it is there after a navigation
+  // or a refresh. Page is included: coming back to page 3 of a filtered report
+  // and being dropped on page 1 is the same loss of place, just smaller.
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        REPORTS_STATE_KEY,
+        JSON.stringify({ filters, sortConfig, page }),
+      );
+    } catch {
+      /* sessionStorage full / disabled — persistence degrades silently */
+    }
+  }, [filters, sortConfig, page]);
+
   const handleClearFilters = () => {
-    setFilters({
-      search: "",
-      status: "",
-      dateType: "",
-      source: "",
-      assignUser: "",
-      team: "",
-      closeDateFrom: "",
-      closeDateTo: "",
-      // Cleared as a PAIR. Leaving `cProjectRef` behind would keep filtering
-      // on an exact project match with no pill on screen to explain it.
-      cProject: "",
-      cProjectRef: null,
-    });
+    setFilters(DEFAULT_FILTERS);
+    // Remove the persisted copy too. Without this the state effect below
+    // would simply write the cleared object back, which is harmless — but an
+    // explicit remove keeps "cleared" meaning cleared even if that effect
+    // changes.
+    try {
+      sessionStorage.removeItem(REPORTS_STATE_KEY);
+    } catch {
+      /* storage disabled — nothing was stored to begin with */
+    }
     // `page` is what the query + pagination actually bind to; clearing filters
     // previously reset only the legacy `currentPage`, stranding the user on a
     // now-empty page of the widened result set.
