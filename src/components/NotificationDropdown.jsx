@@ -1,9 +1,28 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { useNotification } from "NotificationContext";
 import { useState, useRef, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { markAllNotificationsRead } from "services/notification.service";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+
+/**
+ * Where a notification's record lives, for the types that can actually be
+ * opened.
+ *
+ * Both pages read the id off `location.state` and open the record's drawer,
+ * fetching it BY ID — so this works even when the record is filtered out of
+ * the list or sits on page nine.
+ *
+ * Deliberately a short list. A row is only given a click target when there is
+ * somewhere real to land: `/call` and `/sales-team` were removed as routes,
+ * and Account/Contact have no page of their own, so those stay inert rather
+ * than navigating somewhere misleading.
+ */
+const RECORD_ROUTES = {
+  Lead: (id) => ["/leads", { state: { leadId: id } }],
+  Task: (id) => ["/tasks", { state: { taskId: id } }],
+};
 
 // 8 per page keeps pagination clicks manageable for users with dozens of
 // notifications, while each page still scrolls cleanly within the body cap.
@@ -17,8 +36,24 @@ const NotificationDropdown = () => {
   const bodyRef = useRef(null);
   const [activeTab, setActiveTab] = useState("all");
   const [page, setPage] = useState(1);
-  const { open, notifications, setNotifications } = useNotification();
+  const { open, setOpen, notifications, setNotifications } = useNotification();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+
+  /**
+   * Opens the record a notification is about.
+   *
+   * The rows have carried `cursor-pointer` since they were written but never
+   * had a handler, so clicking one did nothing — worse than showing little
+   * detail, because the pointer promises something. The id is already in the
+   * payload (`relatedParentId`), so this needs no extra request.
+   */
+  const openRecord = (item) => {
+    const route = RECORD_ROUTES[item.recordType];
+    if (!route || !item.recordId) return;
+    setOpen(false); // close the panel first, or it hangs over the drawer
+    navigate(...route(item.recordId));
+  };
 
   // Reset to page 1 whenever the tab switches or the notifications list size
   // changes — otherwise switching to "Unread" with a higher page index would
@@ -115,9 +150,38 @@ const NotificationDropdown = () => {
 
     const noteType = note.type || n.type;
 
+    // Where this row points. `relatedParentId` is the grouped "Record" row's
+    // id for the lead/task itself; `note.parentId` covers the ungrouped rows.
+    const recordId = note.parentId || n.relatedParentId || null;
+    const recordType = parentType || null;
+
+    // How many unread updates this group holds. The list payload gives
+    // `groupedUnreadCount` (populated) but `groupedCount: -1` (never is), so
+    // "2 new" is sayable and "2 of 7" is not.
+    const unreadInGroup = Number(n.groupedUnreadCount) || 0;
+
     // No actor → passive voice, with the record name as the subject:
     // "**Sandeep Verma** was updated".
     if (!actorName) {
+      // A grouped Record row carries NO note at all — no type, no data, no
+      // actor — so `passive[undefined]` fell through to a bare "was updated"
+      // on every one of them. When the payload tells us how many unread
+      // updates are behind the row, say that instead: it is the only real
+      // information these rows have, and it is more use than the fallback.
+      if (!noteType && unreadInGroup > 0) {
+        return {
+          id: n.id,
+          actor: parentName || entity,
+          message: `has ${unreadInGroup} new update${unreadInGroup === 1 ? "" : "s"}`,
+          entity: parentType,
+          time: n.createdAt,
+          read: n.read,
+          recordId,
+          recordType,
+          unreadInGroup,
+        };
+      }
+
       const passive = {
         Post: "has a new comment",
         Create: "was created",
@@ -136,6 +200,9 @@ const NotificationDropdown = () => {
         entity: parentType,
         time: n.createdAt,
         read: n.read,
+        recordId,
+        recordType,
+        unreadInGroup,
       };
     }
 
@@ -191,6 +258,9 @@ const NotificationDropdown = () => {
       entity: parentType,
       time: n.createdAt,
       read: n.read,
+      recordId,
+      recordType,
+      unreadInGroup,
     };
   };
 
@@ -303,15 +373,42 @@ const NotificationDropdown = () => {
               visibleNotification.map((n) => {
                 const item = parseNotification(n);
                 const isUnread = !item.read;
+                // Only rows that can actually open something get the pointer,
+                // the hover and the keyboard affordances.
+                const canOpen = Boolean(
+                  item.recordId && RECORD_ROUTES[item.recordType],
+                );
 
                 return (
                   <motion.div
                     key={item.id}
                     initial={{ opacity: 0, x: 20 }}
                     animate={{ opacity: 1, x: 0 }}
-                    className={`flex gap-3 px-4 py-3 border-b cursor-pointer hover:bg-gray-50 ${
-                      isUnread ? "bg-gray-50" : ""
-                    }`}
+                    role={canOpen ? "button" : undefined}
+                    tabIndex={canOpen ? 0 : undefined}
+                    onClick={canOpen ? () => openRecord(item) : undefined}
+                    onKeyDown={
+                      canOpen
+                        ? (e) => {
+                            // Space scrolls the panel by default; both keys
+                            // activate a button, so handle them together.
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              openRecord(item);
+                            }
+                          }
+                        : undefined
+                    }
+                    aria-label={
+                      canOpen
+                        ? `Open ${item.actor} — ${item.message}`
+                        : undefined
+                    }
+                    className={`flex gap-3 px-4 py-3 border-b focus:outline-none ${
+                      canOpen
+                        ? "cursor-pointer hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#AC2334]"
+                        : "cursor-default"
+                    } ${isUnread ? "bg-gray-50" : ""}`}
                   >
                     {/* Avatar */}
                     <div className="relative">
@@ -334,10 +431,21 @@ const NotificationDropdown = () => {
                       </p>
                     </div>
 
-                    {/* Unread dot */}
-                    {isUnread && (
-                      <div className="w-2 h-2 bg-green-500 rounded-full mt-2"></div>
-                    )}
+                    {/* Unread marker. A count when the payload gives one —
+                        grouped rows stand for several updates, and a single
+                        dot made "1 new" and "6 new" look identical. Falls
+                        back to the plain dot otherwise. */}
+                    {isUnread &&
+                      (item.unreadInGroup > 1 ? (
+                        <span
+                          className="mt-1 shrink-0 self-start rounded-full bg-green-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white tabular-nums"
+                          title={`${item.unreadInGroup} unread updates`}
+                        >
+                          {item.unreadInGroup}
+                        </span>
+                      ) : (
+                        <div className="w-2 h-2 bg-green-500 rounded-full mt-2 shrink-0" />
+                      ))}
                   </motion.div>
                 );
               })

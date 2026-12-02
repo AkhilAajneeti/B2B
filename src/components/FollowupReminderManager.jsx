@@ -288,7 +288,8 @@ const FollowupReminderManager = () => {
   };
 
 
-  const handleDismiss = (entry) => removeReminder(entry.id);
+  // (handleDismiss removed with the per-card Dismiss button — reminders are
+  // now cleared by the panel's ✕, by opening the lead, or by auto-dismiss.)
 
   // Scheduler. Background tabs heavily throttle setTimeout, so we don't rely on
   // a chained timer alone: a 30s poll + a visibility listener guarantee that
@@ -512,9 +513,18 @@ const FollowupReminderManager = () => {
                         <span className="h-1.5 w-1.5 rounded-full bg-orange-400" />
                         {headline}
                       </span>
-                      <p className="mt-1.5 truncate text-lg font-extrabold tracking-tight text-slate-900">
+                      {/* The name IS the link. It replaced a separate eye
+                          button: the name is the thing the rep is looking at,
+                          it is a far bigger target than a 36px circle, and it
+                          removes a control whose meaning had to be guessed. */}
+                      <button
+                        type="button"
+                        onClick={() => handleView(entry)}
+                        title={`Open ${subhead}`}
+                        className="mt-1.5 block max-w-full truncate rounded text-left text-lg font-extrabold tracking-tight text-slate-900 underline-offset-2 transition-colors hover:text-orange-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-1"
+                      >
                         {subhead}
-                      </p>
+                      </button>
                       <p className="mt-0.5 text-xs text-slate-500">
                         {formatTime(entry.time)}
                         {!entry.isGroup && lead.project
@@ -524,26 +534,11 @@ const FollowupReminderManager = () => {
                     </div>
                   </div>
 
-                  {/* Hairline rule with the eye button straddling it, as in the
-                      reference. Snooze removed on request; Dismiss stays as a
-                      quiet text action so the reminder can still be cleared
-                      without opening the lead. */}
-                  <div className="relative mt-2.5 flex items-center justify-between gap-3 border-t border-slate-100 pt-2">
-                    <button
-                      onClick={() => handleDismiss(entry)}
-                      className="text-xs font-semibold text-slate-400 transition-colors hover:text-red-600 dark:hover:text-red-300"
-                    >
-                      Dismiss
-                    </button>
-                    <button
-                      onClick={() => handleView(entry)}
-                      aria-label={`View ${subhead}`}
-                      title="View lead"
-                      className="-mt-4 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-orange-500 text-white shadow-[0_6px_14px_-5px_rgba(249,115,22,0.85)] ring-[3px] ring-white transition hover:bg-orange-600 active:scale-95"
-                    >
-                      <Icon name="Eye" size={16} strokeWidth={2.5} />
-                    </button>
-                  </div>
+                  {/* The action row is gone on request. Snooze went earlier;
+                      the eye became the lead name above, and Dismiss was a
+                      third way to do what the panel's ✕ and the 10-second
+                      auto-dismiss already do. What is left is the reminder
+                      itself, which is all the card was ever for. */}
                 </div>
               );
             })}
