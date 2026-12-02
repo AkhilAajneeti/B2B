@@ -24,19 +24,19 @@ const FEATURES = [
     icon: "TrendingUp",
     title: "Real-time Performance",
     body: "Track progress and make informed decisions",
-    tile: "bg-rose-100 text-rose-600 dark:text-rose-300",
+    tile: "bg-rose-100 text-rose-600",
   },
   {
     icon: "Users",
     title: "Seamless Team Collaboration",
     body: "Keep teams aligned and work moving forward",
-    tile: "bg-violet-100 text-violet-600 dark:text-violet-300",
+    tile: "bg-violet-100 text-violet-600",
   },
   {
     icon: "ShieldCheck",
     title: "Secure & Reliable Access",
     body: "Your workspace, protected at every step",
-    tile: "bg-amber-100 text-amber-600 dark:text-amber-300",
+    tile: "bg-amber-100 text-amber-600",
   },
 ];
 

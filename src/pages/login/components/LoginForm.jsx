@@ -394,8 +394,8 @@ const LoginForm = ({ variant = "default" }) => {
           role="alert"
           className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5"
         >
-          <Icon name="AlertCircle" size={16} className="text-red-500 dark:text-red-400" />
-          <p className="text-sm text-red-700 dark:text-red-300">{errors.general}</p>
+          <Icon name="AlertCircle" size={16} className="text-red-500" />
+          <p className="text-sm text-red-700">{errors.general}</p>
         </motion.div>
       )}
 
@@ -435,7 +435,7 @@ const LoginForm = ({ variant = "default" }) => {
           />
         </div>
         {errors.username && (
-          <p id="username-error" className="mt-1.5 text-xs text-red-600 dark:text-red-300">
+          <p id="username-error" className="mt-1.5 text-xs text-red-600">
             {errors.username}
           </p>
         )}
@@ -479,7 +479,7 @@ const LoginForm = ({ variant = "default" }) => {
           </button>
         </div>
         {errors.password && (
-          <p id="password-error" className="mt-1.5 text-xs text-red-600 dark:text-red-300">
+          <p id="password-error" className="mt-1.5 text-xs text-red-600">
             {errors.password}
           </p>
         )}

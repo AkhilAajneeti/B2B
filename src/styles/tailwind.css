@@ -61,6 +61,25 @@
     --color-error: 232 168 160; /* #E8A8A0 */
     --color-error-foreground: 74 16 16; /* #4A1010 */
 
+    /* ---- OTP form ----------------------------------------------------------
+     * `pages/login/components/OtpStep` renders in TWO places with opposite
+     * backgrounds: the sign-in splash, pinned light by `.force-light`, and the
+     * step-up dialog, which opens over the app and follows the real theme.
+     *
+     * It used to handle that with `dark:` variants. Those key off `.dark` on
+     * <html>, which `.force-light` CANNOT override — variables are the only
+     * thing proximity lets it win — so with dark mode on, the sign-in page got
+     * near-white digits on a white card and pink borders instead of brand red.
+     *
+     * The slate and red-50/100/200 ramps below already flip per theme, so most
+     * of those variants were redundant as well as harmful. These four cover
+     * what the ramps do not: the brand hex, and red-300+ which is static.
+     * ---------------------------------------------------------------------- */
+    --otp-accent: 172 35 52; /* #AC2334 — brand, reads on white */
+    --otp-link: 172 35 52; /* #AC2334 */
+    --otp-danger-fg: 185 28 28; /* #B91C1C red-700 — 6.4:1 on #FEF2F2 */
+    --otp-border-idle: 213 207 200; /* #D5CFC8 — warm, matches the splash */
+
     /* ------------------------------------------------------------------------
      * NEUTRAL RAMPS — Tailwind's own slate/gray/neutral values, unchanged.
      *
@@ -313,6 +332,14 @@
     --color-warning-foreground: 74 26 8; /* #4A1A08 */
     --color-error: 232 168 160; /* #E8A8A0 */
     --color-error-foreground: 74 16 16; /* #4A1010 */
+
+    /* OTP form, dark surfaces. Same values the removed `dark:` variants used,
+       so the step-up dialog is unchanged — they just live somewhere
+       `.force-light` can override now. */
+    --otp-accent: 224 90 107; /* #E05A6B — lifted; #AC2334 is near-invisible on #161B23 */
+    --otp-link: 232 121 138; /* #E8798A */
+    --otp-danger-fg: 252 165 165; /* #FCA5A5 red-300 — reads on the dark red-50 */
+    --otp-border-idle: 51 60 76; /* #333C4C — the themed border value */
 
     --slate-50: 23 28 36;
     --slate-100: 28 34 44;

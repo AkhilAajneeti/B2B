@@ -256,19 +256,22 @@ const OtpStep = ({
   /**
    * The boxes.
    *
-   * DARK VARIANTS ARE FOR THE STEP-UP DIALOG, not the sign-in page — that one
-   * is always light. This form now also opens over the app, where `.dark`
-   * applies, and `text-slate-900` on a dark `bg-card` is all but invisible.
-   * Everything added here is a `dark:` variant, so the light rendering is
-   * unchanged.
+   * NO `dark:` VARIANTS IN THIS FILE — see the OTP block in styles/tailwind.css
+   * for why. In short: this form renders both on the sign-in splash, which
+   * `.force-light` pins light, and in the step-up dialog, which follows the
+   * real theme. `dark:` keys off `.dark` on <html>, which `.force-light`
+   * cannot override, so a dark-mode user got near-white digits on the white
+   * sign-in card. Colour comes from variables instead, which proximity lets
+   * `.force-light` win — `text-slate-900` included, since the slate ramp is
+   * itself themed and already inverts for the dialog.
    */
   const boxClass = (filled, hasError) =>
-    `login-input h-13 w-full rounded-xl border bg-card text-center text-xl font-semibold text-slate-900 shadow-sm outline-none transition-all duration-200 focus:ring-4 disabled:opacity-60 dark:text-slate-100 ${
+    `login-input h-13 w-full rounded-xl border bg-card text-center text-xl font-semibold text-slate-900 shadow-sm outline-none transition-all duration-200 focus:ring-4 disabled:opacity-60 ${
       hasError
-        ? "!border-red-300 focus:!border-red-400 focus:ring-red-500/10 dark:!border-red-500/60"
+        ? "!border-red-300 focus:!border-red-400 focus:ring-red-500/10"
         : filled
-          ? "!border-[#AC2334]/60 focus:!border-[#AC2334] focus:ring-[#AC2334]/10 dark:!border-[#E05A6B]/70 dark:focus:!border-[#E05A6B]"
-          : "!border-[#D5CFC8] focus:!border-[#AC2334] focus:ring-[#AC2334]/10 dark:!border-slate-500 dark:focus:!border-[#E05A6B]"
+          ? "!border-[rgb(var(--otp-accent)/0.6)] focus:!border-[rgb(var(--otp-accent))] focus:ring-[rgb(var(--otp-accent)/0.1)]"
+          : "!border-[rgb(var(--otp-border-idle))] focus:!border-[rgb(var(--otp-accent))] focus:ring-[rgb(var(--otp-accent)/0.1)]"
     }`;
 
   return (
@@ -328,8 +331,8 @@ const OtpStep = ({
           role="alert"
           className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5"
         >
-          <Icon name="AlertCircle" size={16} className="shrink-0 text-red-500 dark:text-red-400" />
-          <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
+          <Icon name="AlertCircle" size={16} className="shrink-0 text-[rgb(var(--otp-danger-fg))]" />
+          <p className="text-sm text-[rgb(var(--otp-danger-fg))]">{error}</p>
         </motion.div>
       )}
 
@@ -363,13 +366,13 @@ const OtpStep = ({
 
         <div className="mt-2.5 flex items-center justify-between gap-3 text-xs">
           {expired ? (
-            <span className="font-medium text-red-600 dark:text-red-300">
+            <span className="font-medium text-[rgb(var(--otp-danger-fg))]">
               This code has expired — request a new one.
             </span>
           ) : (
-            <span className="text-slate-500 dark:text-slate-400">
+            <span className="text-slate-500">
               Expires in{" "}
-              <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+              <span className="font-semibold tabular-nums text-slate-700">
                 {formatCountdown(remaining)}
               </span>
             </span>
@@ -379,7 +382,7 @@ const OtpStep = ({
             type="button"
             onClick={handleResend}
             disabled={cooldown > 0 || resending || isLoading}
-            className="shrink-0 font-semibold text-[#AC2334] transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:text-slate-400 dark:text-[#E8798A] dark:disabled:text-slate-500"
+            className="shrink-0 font-semibold text-[rgb(var(--otp-link))] transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:text-slate-400"
           >
             {resending
               ? "Sending…"
@@ -423,7 +426,7 @@ const OtpStep = ({
           type="button"
           onClick={onBack}
           disabled={isLoading}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-700 disabled:opacity-60 dark:text-slate-400 dark:hover:text-slate-200"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-700 disabled:opacity-60"
         >
           <Icon name="ArrowLeft" size={14} />
           {backLabel}
