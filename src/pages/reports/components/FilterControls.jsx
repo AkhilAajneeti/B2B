@@ -142,13 +142,31 @@ const FilterControls = ({
         onRemove: () => handleFilterChange("search", ""),
       });
     }
-    if (filters?.status) {
+    // Status — array -> ONE PILL PER VALUE, so a rep can drop "Follow up"
+    // while keeping "Interested" applied. A single pill for the whole
+    // selection would make removing one of four mean re-picking three.
+    if (Array.isArray(filters?.status) && filters.status.length > 0) {
+      filters.status.forEach((sv) => {
+        const m = statusOptions.find((o) => o.value === sv);
+        pills.push({
+          key: `status-${sv}`,
+          label: "Status",
+          value: m?.label || sv,
+          onRemove: () =>
+            handleFilterChange(
+              "status",
+              filters.status.filter((x) => x !== sv),
+            ),
+        });
+      });
+    } else if (typeof filters?.status === "string" && filters.status) {
+      // Legacy string shape, from state saved before the multi-select change.
       const m = statusOptions.find((o) => o.value === filters.status);
       pills.push({
         key: "status",
         label: "Status",
         value: m?.label || filters.status,
-        onRemove: () => handleFilterChange("status", ""),
+        onRemove: () => handleFilterChange("status", []),
       });
     }
     if (filters?.source && !isMaskedUser()) {
@@ -323,8 +341,21 @@ const FilterControls = ({
         <Select
           placeholder="Status"
           options={statusOptions}
-          value={filters?.status || ""}
-          onChange={(value) => handleFilterChange("status", value)}
+          // Multi-select, matching the Leads filter. A persisted value from
+          // before this change is a plain string, so it is normalised at
+          // render time rather than migrated — older saved state keeps
+          // working untouched.
+          multiple
+          searchable
+          clearable
+          value={
+            Array.isArray(filters?.status)
+              ? filters.status
+              : filters?.status
+                ? [filters.status]
+                : []
+          }
+          onChange={(value) => handleFilterChange("status", value || [])}
         />
 
         {/* Project — same searchable dropdown as the Leads filter. A plain

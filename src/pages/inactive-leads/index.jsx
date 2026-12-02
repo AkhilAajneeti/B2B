@@ -83,22 +83,83 @@ const DEFAULT_FILTERS = {
   xDays: "",
 };
 
+// Persist filters / page / sort across navigation, the same way the Leads
+// page does (pages/deals/index.jsx, "deals.tableState") and the Reports page
+// does ("reports.tableState"). A rep who filters this list, opens a lead and
+// comes back expects it still filtered — otherwise the project, the date range
+// and the statuses all have to be re-picked every single time.
+//
+// sessionStorage, not localStorage: it should survive navigation and a
+// refresh, but not outlive the tab. A filter restored days later, with no
+// memory of setting it, reads as "leads are missing".
+//
+// Cleared only by the Clear-filters button or closing the tab.
+const INACTIVE_STATE_KEY = "inactiveLeads.tableState";
+const DEFAULT_SORT = { key: "createdAt", direction: "desc" };
+
+const loadPersistedState = () => {
+  try {
+    const raw = sessionStorage.getItem(INACTIVE_STATE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null; // storage disabled — the page still works, just forgetful
+  }
+};
+
 const InactiveLeadsPage = () => {
   const queryClient = useQueryClient();
+  const persisted = loadPersistedState();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [selectedDeal, setSelectedDeal] = useState(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [selectedDeals, setSelectedDeals] = useState([]);
   const [mode, setMode] = useState("view");
-  const [page, setPage] = useState(1);
+  // Restored with the filters — coming back to page 3 of a filtered list and
+  // landing on page 1 is the same loss of place, just smaller.
+  const [page, setPage] = useState(persisted?.page || 1);
   const [limit, setLimit] = useState(20);
-  const [sortConfig, setSortConfig] = useState({
-    key: "createdAt",
-    direction: "desc",
-  });
+  const [sortConfig, setSortConfig] = useState(
+    persisted?.sortConfig || DEFAULT_SORT,
+  );
   const [leadToDelete, setLeadToDelete] = useState(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState(() => {
+    // Spread over the defaults, not used raw: state stored before a filter
+    // existed — or after one was removed — must not leave the object missing
+    // keys the rest of the page reads.
+    const restored = { ...DEFAULT_FILTERS, ...(persisted?.filters || {}) };
+
+    // Restricted accounts don't get the Next Contact filter (see
+    // DealsFilters). Clear any stored value for them, or it would carry on
+    // narrowing the list with no visible control to clear it — which reads as
+    // "leads are missing", with no way out but clearing site data.
+    if (isMaskedUser()) {
+      restored.nextContactType = "";
+      restored.nextContactFrom = "";
+      restored.nextContactTo = "";
+      restored.nextContactXDays = "";
+    }
+
+    // Status is multi-select. A value stored as a plain string would reach
+    // the multi-select untouched and render one option per character.
+    if (typeof restored.status === "string") {
+      restored.status = restored.status ? [restored.status] : [];
+    }
+
+    return restored;
+  });
+
+  // Write the state back on every change, so it survives a navigation.
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        INACTIVE_STATE_KEY,
+        JSON.stringify({ filters, sortConfig, page }),
+      );
+    } catch {
+      /* sessionStorage full / disabled — persistence degrades silently */
+    }
+  }, [filters, sortConfig, page]);
 
   // Team filter → resolve the team's members, same as the Leads page.
   const { data: filterTeamUsersData } = useTeamUsers(filters.team);
@@ -424,6 +485,12 @@ const InactiveLeadsPage = () => {
   };
   const handleClearFilters = () => {
     setFilters(DEFAULT_FILTERS);
+    // Drop the stored copy too, so "cleared" stays cleared across a refresh.
+    try {
+      sessionStorage.removeItem(INACTIVE_STATE_KEY);
+    } catch {
+      /* storage disabled — nothing was stored to begin with */
+    }
     setPage(1);
   };
 

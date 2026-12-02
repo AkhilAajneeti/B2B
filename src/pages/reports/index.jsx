@@ -35,7 +35,11 @@ const Reports = () => {
 
   const DEFAULT_FILTERS = {
     search: "",
-    status: "",
+    // Multi-select — a rep can look at e.g. ["Interested", "Follow up"]
+    // together. Empty array = no status filter. leads.service already turns an
+    // array into Espo's `in` operator and still accepts the legacy string, so
+    // the table needed no change for this.
+    status: [],
     source: "",
     assignUser: "",
     team: "",
@@ -90,6 +94,13 @@ const Reports = () => {
     // it — which reads as "leads are missing". Same guard the Leads page
     // applies to its own withheld filters.
     if (isMaskedUser()) restored.source = "";
+
+    // Status went from single-select to multi-select. A value persisted
+    // before that migration is a plain string; left alone it would reach the
+    // multi-select as a string and render as one character per option.
+    if (typeof restored.status === "string") {
+      restored.status = restored.status ? [restored.status] : [];
+    }
 
     return restored;
   });
@@ -164,15 +175,26 @@ const Reports = () => {
     setCurrentPage(1);
   };
 
-  // Tapping a metric card toggles the page status filter — the single source
-  // of truth that drives BOTH the cards and the table below. Tapping the
-  // active card again clears it. Reset pagination so we don't land on an empty
-  // page of the newly filtered set.
+  // Tapping a metric card toggles that status in the page filter — the single
+  // source of truth that drives BOTH the cards and the table below. Now that
+  // status is multi-select, tapping a second card ADDS it rather than
+  // replacing the first, so "Not Interested + Call Later" is two clicks.
+  // Tapping an active card removes just that one. Reset pagination so we
+  // don't land on an empty page of the newly filtered set.
   const handleMetricClick = (status) => {
-    setFilters((prev) => ({
-      ...prev,
-      status: prev.status === status ? "" : status,
-    }));
+    setFilters((prev) => {
+      const current = Array.isArray(prev.status)
+        ? prev.status
+        : prev.status
+          ? [prev.status]
+          : [];
+      return {
+        ...prev,
+        status: current.includes(status)
+          ? current.filter((v) => v !== status)
+          : [...current, status],
+      };
+    });
     setPage(1);
     setCurrentPage(1);
   };
@@ -444,7 +466,11 @@ const Reports = () => {
                   to={metric?.to}
                   description={metric?.description}
                   share={metric?.share}
-                  selected={filters.status === metric?.status}
+                  selected={
+                    Array.isArray(filters.status)
+                      ? filters.status.includes(metric?.status)
+                      : filters.status === metric?.status
+                  }
                   onClick={() => handleMetricClick(metric?.status)}
                 />
               ))}
