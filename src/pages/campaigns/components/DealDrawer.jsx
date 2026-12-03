@@ -796,6 +796,22 @@ const DealDrawer = ({
     }
   }, [isOpen]);
 
+  /**
+   * Header icon + tone, picked from the same mode chain the title uses.
+   *
+   * Derived here rather than inlined so the icon and the words can't drift
+   * apart — an "Add Project" heading next to a pencil would be worse than no
+   * icon at all. Tones come from FIELD_TONES, the palette the view cards and
+   * the form fields already share.
+   */
+  const headerBadge = isMassUpdate
+    ? { icon: "ListChecks", tone: "violet" }
+    : mode === "add"
+      ? { icon: "PlusCircle", tone: "emerald" }
+      : isEditing
+        ? { icon: "Pencil", tone: "amber" }
+        : { icon: "Layers", tone: "rose" };
+
   return (
     <>
       {/* Backdrop */}
@@ -812,8 +828,16 @@ const DealDrawer = ({
       >
         <div className="flex flex-col h-full">
           {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b border-border">
-            <div className="min-w-0">
+          <div className="flex items-center justify-between gap-3 p-6 border-b border-border">
+            <div className="flex min-w-0 items-center gap-3">
+              <span
+                className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${
+                  FIELD_TONES[headerBadge.tone] || FIELD_TONES.slate
+                }`}
+              >
+                <Icon name={headerBadge.icon} size={18} />
+              </span>
+              <div className="min-w-0">
               <h2 className="truncate text-xl font-semibold text-foreground">
                 {isMassUpdate
                   ? "Mass Update Project"
@@ -836,6 +860,7 @@ const DealDrawer = ({
                     : "Manage how leads are distributed among your team members."}
                 </p>
               )}
+              </div>
             </div>
             <div className="flex items-center space-x-2">
               {/* Edit / Cancel toggle only makes sense for an existing record.
