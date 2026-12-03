@@ -67,6 +67,37 @@ const ViewField = ({ icon, label, tone = "slate", className = "", children }) =>
   );
 };
 
+/**
+ * Labelled form field with an icon, for the ADD / EDIT form.
+ *
+ * The view side of this drawer gives every value an icon tile (ViewField
+ * above); the form was plain labels, so the same project looked like two
+ * different screens depending on which mode you were in. This reuses
+ * FIELD_TONES so the two can never drift apart.
+ *
+ * The control's OWN `label` prop is dropped at each call site in favour of
+ * this one — rendering both would show the label twice. Input and Select are
+ * shared components used across the app, so neither is modified here.
+ */
+const FormField = ({ icon, label, tone = "slate", required = false, children }) => (
+  <div className="space-y-1.5">
+    <span className="flex items-center gap-2">
+      <span
+        className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${
+          FIELD_TONES[tone] || FIELD_TONES.slate
+        }`}
+      >
+        <Icon name={icon} size={14} />
+      </span>
+      <span className="text-sm font-medium text-foreground">
+        {label}
+        {required && <span className="ml-0.5 text-rose-500">*</span>}
+      </span>
+    </span>
+    {children}
+  </div>
+);
+
 /** Section header for the view cards — icon + title, with optional right slot. */
 const SectionHeader = ({ icon, title, subtitle, tone = "rose", children }) => (
   <div className="mb-5 flex items-center justify-between gap-3">
@@ -872,46 +903,50 @@ const DealDrawer = ({
                       {/* Client Nomen now binds to clientNomen (was wired to
                           projectNomen — typing in either field was saving to
                           the wrong key on the backend). */}
-                      {<Input
-                        label="Client Nomen *"
-                        value={formData.clientNomen || ""}
-                        onChange={(e) => handleChange("clientNomen", e.target.value)}
-
-                      />}
-                      <Input
-                        label="Project Nomen *"
-                        value={formData.projectNomen || ""}
-                        onChange={(e) => handleChange("projectNomen", e.target.value)}
-                        // disabled={!isSupAdmin()}
-                      />
-                      <Input
-                        label="Address"
-                        value={formData.address || ""}
-                        onChange={(e) =>
-                          handleChange("address", e.target.value)
-                        }
-                        // disabled={!isSupAdmin()}
-                      />
-                      <Select
-                        label="Assigned User"
-                        value={formData.assignedUserId || ""}
-                        options={userOptions} // 👉 later API se users
-                        onChange={(value) =>
-                          handleSelectChange("assignedUserId", value)
-                        }
-                        searchable
-                        // disabled={!isSupAdmin()}
-                      />
-                      <Select
-                        label="Teams"
-                        value={formData.teamId || ""}
-                        options={teamOptions} // 👉 later API se teams
-                        onChange={(value) =>
-                          handleSelectChange("teamId", value)
-                        }
-                        searchable
-                        // disabled={!isSupAdmin()}
-                      />
+                      <FormField icon="Building2" tone="rose" label="Client Nomen" required>
+                        <Input
+                          value={formData.clientNomen || ""}
+                          onChange={(e) => handleChange("clientNomen", e.target.value)}
+                        />
+                      </FormField>
+                      {/* Same icon and tone as the view card's Project Nomen,
+                          so the field is recognisable across both modes. */}
+                      <FormField icon="Layers" tone="rose" label="Project Nomen" required>
+                        <Input
+                          value={formData.projectNomen || ""}
+                          onChange={(e) => handleChange("projectNomen", e.target.value)}
+                        />
+                      </FormField>
+                      <FormField icon="MapPin" tone="amber" label="Address">
+                        <Input
+                          value={formData.address || ""}
+                          onChange={(e) =>
+                            handleChange("address", e.target.value)
+                          }
+                        />
+                      </FormField>
+                      <FormField icon="UserCheck" tone="sky" label="Assigned User">
+                        <Select
+                          value={formData.assignedUserId || ""}
+                          options={userOptions}
+                          onChange={(value) =>
+                            handleSelectChange("assignedUserId", value)
+                          }
+                          searchable
+                        />
+                      </FormField>
+                      {/* Teams also decides WHO can be a collaborator — the
+                          field below is filtered to this team's members. */}
+                      <FormField icon="Users" tone="violet" label="Teams">
+                        <Select
+                          value={formData.teamId || ""}
+                          options={teamOptions}
+                          onChange={(value) =>
+                            handleSelectChange("teamId", value)
+                          }
+                          searchable
+                        />
+                      </FormField>
                     </div>
                   </div>
 
