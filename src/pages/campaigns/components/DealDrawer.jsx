@@ -599,6 +599,58 @@ const DealDrawer = ({
     loadTeamUsers();
   }, [isOpen, deal?.id]);
 
+  /**
+   * Members of the team currently SELECTED on the form.
+   *
+   * `null` means "do not filter" — either no team is picked yet, or the
+   * membership call failed. That fallback is deliberate: an empty
+   * collaborator dropdown looks identical whether the team genuinely has no
+   * members or the request fell over, and the second case would strand a user
+   * with no way to add anyone. Failing OPEN keeps the old behaviour on error
+   * rather than blocking the form.
+   *
+   * Refetched whenever the Teams select changes, not just on open, because
+   * the whole point is that picking a team narrows the list underneath it.
+   */
+  const [teamMemberIds, setTeamMemberIds] = useState(null);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const teamId = formData.teamId;
+    if (!teamId) {
+      setTeamMemberIds(null);
+      return undefined;
+    }
+
+    // Guards against a slow response for a team the user has already moved
+    // away from overwriting the list for their current pick.
+    let cancelled = false;
+
+    fetchTeamUser(teamId)
+      .then((res) => {
+        if (cancelled) return;
+        const list = res?.list || [];
+        setTeamMemberIds(new Set(list.map((u) => u?.id).filter(Boolean)));
+
+        // Merge into `users` as well, so a member that /User did not return
+        // (scope) still has a NAME to show rather than appearing as a raw id.
+        setUsers((prev) => {
+          const existing = new Set((prev || []).map((u) => u.id));
+          const fresh = list.filter((u) => u?.id && !existing.has(u.id));
+          return fresh.length ? [...(prev || []), ...fresh] : prev;
+        });
+      })
+      .catch((err) => {
+        console.error("Failed to load team members for collaborators", err);
+        if (!cancelled) setTeamMemberIds(null); // fail open — see above
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, formData.teamId]);
+
   // userOptions = active users from /User, with any saved collaborators
   // injected if /User doesn't return them.
   //
@@ -631,6 +683,64 @@ const DealDrawer = ({
     return base;
   }, [
     users,
+    formData.collaboratorsIds,
+    deal?.collaboratorsIds,
+    deal?.collaboratorsNames,
+  ]);
+
+  /**
+   * Options for the COLLABORATOR field only.
+   *
+   * Separate from `userOptions` on purpose: that list also feeds the two
+   * Assigned User selects, and narrowing those to the project's team was
+   * never asked for — it would quietly block assigning a project to anyone
+   * outside it, and the mass-update one acts on LEADS, where the project's
+   * team is not the right scope at all.
+   *
+   * Two rules:
+   *   1. With a team selected, offer only that team's members. /User returns
+   *      everyone in scope — including accounts with no team, no role and no
+   *      type — so the field used to offer the whole CRM.
+   *   2. Already-saved collaborators are NEVER hidden, even off-team.
+   *
+   * Rule 2 is the load-bearing one. A collaborator can sit outside the team
+   * legitimately: added before a team was set, left behind when the team
+   * changed, or added by an admin from elsewhere. Filter them out and the
+   * multi-select has no option matching their id, so the field renders
+   * without them and the next save writes a list that silently drops them —
+   * taking their `configuration` row with it, which is where a PAUSED
+   * member's daily count lives.
+   */
+  const collaboratorOptions = React.useMemo(() => {
+    const inTeam = (users || [])
+      .filter((u) => u?.isActive !== false)
+      .filter((u) => !teamMemberIds || teamMemberIds.has(u.id))
+      .map((u) => ({ value: u.id, label: u.name || u.userName }));
+
+    const savedIds = Array.isArray(formData.collaboratorsIds)
+      ? formData.collaboratorsIds
+      : Array.isArray(deal?.collaboratorsIds)
+        ? deal.collaboratorsIds
+        : [];
+    const savedNames = deal?.collaboratorsNames || {};
+
+    const offTeam = [];
+    for (const id of savedIds) {
+      if (inTeam.some((o) => o.value === id)) continue;
+      const known = (users || []).find((u) => u?.id === id);
+      const name = known?.name || known?.userName || savedNames[id] || id;
+      // Say WHY they look out of place, rather than leaving the user to
+      // wonder how a name they cannot find in the list got selected.
+      offTeam.push({
+        value: id,
+        label: teamMemberIds ? `${name} — not in this team` : name,
+      });
+    }
+
+    return [...inTeam, ...offTeam];
+  }, [
+    users,
+    teamMemberIds,
     formData.collaboratorsIds,
     deal?.collaboratorsIds,
     deal?.collaboratorsNames,
@@ -834,8 +944,8 @@ const DealDrawer = ({
                         isMulti
                         closeMenuOnSelect={false}
                         components={animatedComponents}
-                        options={userOptions}
-                        value={userOptions.filter((option) =>
+                        options={collaboratorOptions}
+                        value={collaboratorOptions.filter((option) =>
                           formData.collaboratorsIds?.includes(option.value),
                         )}
                         onChange={(value) =>

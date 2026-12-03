@@ -5,7 +5,21 @@ import { API_BASE_URL } from "services/apiBase";
 // as the users cache in user.service.js: store the whole result in localStorage
 // (per logged-in user) and reuse it for a few hours. Cleared on logout, on team
 // mutations below, and on a 401 wipe.
-const TEAMS_CACHE_TTL = 1000 * 60 * 60 * 6; // 6 hours
+// 1 hour, cut from 6 on 2026-12-03.
+//
+// The cache is cleared by create / update / delete — but only in the browser
+// that performed them. A team added by another admin, or on another machine,
+// was therefore invisible here for up to six hours: every consumer (Settings >
+// Teams, the Leads / Reports team filter, the user form, the campaign
+// collaborator list) searches this list CLIENT side, so the team simply did
+// not exist as far as this browser was concerned, with no error and no empty
+// state to hint at it. That is how a 119-team org showed 118.
+//
+// One hour narrows the window rather than closing it. The way to close it is
+// stale-while-revalidate — serve the cache, refetch behind it, update the
+// stored copy — which keeps the instant paint this cache exists for. Worth
+// doing if the problem recurs.
+const TEAMS_CACHE_TTL = 1000 * 60 * 60; // 1 hour
 const teamsCacheKey = () => {
   try {
     const uid = JSON.parse(localStorage.getItem("login_object"))?.id;

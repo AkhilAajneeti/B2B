@@ -7,7 +7,23 @@ import { API_BASE_URL } from "services/apiBase";
 // localStorage, namespaced per logged-in user (ACL can scope the list), and
 // reuse it for a few hours instead of refetching. Cleared on logout
 // (Header.handleLogout), on any user mutation below, and on a 401 wipe.
-const USERS_CACHE_TTL = 1000 * 60 * 60 * 6; // 6 hours
+// 1 hour, cut from 6 on 2026-12-03 — same reason as the teams cache, and
+// matching its TTL so the two reference lists cannot disagree about how fresh
+// they are.
+//
+// Mutations clear this, but only in the browser that made them. A user created
+// by another admin, or on another machine, was therefore missing from the
+// assignee and collaborator pickers here for up to six hours — and since those
+// pickers search the cached list CLIENT side, the person simply did not exist
+// as far as this browser was concerned, with no error to say so.
+//
+// That matters more since the campaign collaborator field was narrowed to the
+// selected team: a newly added team member would be absent from BOTH the team
+// membership and this list, which looks like the new filter is broken.
+//
+// One hour narrows the window rather than closing it; stale-while-revalidate
+// would close it properly. See the note on TEAMS_CACHE_TTL.
+const USERS_CACHE_TTL = 1000 * 60 * 60; // 1 hour
 const usersCacheKey = () => {
   try {
     const uid = JSON.parse(localStorage.getItem("login_object"))?.id;
