@@ -16,6 +16,8 @@
  * Everything else on the record is the backend's: `loginName` (generated, and
  * fixed after creation), `linkedUserId` / `userId` / `assignedUserId` (the
  * link to the login account), `teamsIds` (owners manage their own team only),
+ * — EXCEPT teamsIds / assignedUserId, which MemberDrawer now adds itself from
+ *   its Team & assignment dropdowns, and only when changed (2026-12-11),
  * `skipSync`, and `savedPasswordHash`. Echoing any of those back — which is
  * what spreading the record into the payload would do — risks corrupting the
  * sync. The same mistake was fixed in the lead drawer, where spreading the

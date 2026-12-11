@@ -8,7 +8,7 @@ import ProtectedRoute from "routes/ProtectedRoute";
 import {
   canSeeTeamPerformance,
   isElevated,
-  isOwner,
+  canManageTeamMembers,
   isSupAdmin,
 } from "utils/permission";
 import AppLayout from "components/ui/AppLayout";
@@ -182,13 +182,13 @@ const Routes = () => {
                 </ProtectedRoute>
               }
             />
-            {/* Owners only — the same `isOwner` the sidebar entry uses, so the
+            {/* Owners + admins — the same `canManageTeamMembers` the sidebar entry uses, so the
                 button and the URL cannot disagree about who may open it.
                 Every save here creates or changes a real CRM login. */}
             <Route
               path="/team-members"
               element={
-                <ProtectedRoute allow={isOwner}>
+                <ProtectedRoute allow={canManageTeamMembers}>
                   <TeamMembers />
                 </ProtectedRoute>
               }

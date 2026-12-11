@@ -15,7 +15,7 @@ import { memberStatus } from "./utils/memberForm";
  *
  * Backed by EspoCRM's `CUserProfile`. Every save here changes a real login:
  * the backend creates the account on add, and syncs name, email, password and
- * access on edit. Owners only (route + sidebar share `isOwner`), and EspoCRM
+ * access on edit. Owners and admin-type users (route + sidebar share `canManageTeamMembers`), and EspoCRM
  * scopes the list to the owner's own team.
  *
  * There is no Delete, on purpose. The backend's guide is explicit: deactivate

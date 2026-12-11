@@ -6,7 +6,7 @@ import {
   isElevated,
   isSupAdmin,
   isMaskedUser,
-  isOwner,
+  canManageTeamMembers,
   canSeeTeamPerformance,
 } from "../../utils/permission";
 import Diya from "../festive/Diya";
@@ -349,7 +349,7 @@ const Sidebar = ({ isOpen = false, onClose }) => {
       path: "/team-members",
       icon: "UserCog",
       badge: null,
-      canSee: isOwner,
+      canSee: canManageTeamMembers,
     },
     {
       label: "Import",

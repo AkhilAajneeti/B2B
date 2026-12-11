@@ -331,6 +331,9 @@ export const canSeeStatusHistory = () => {
 // change who may read the team's ranking.
 export const canSeeTeamPerformance = () => isSupAdmin() || isOwner();
 
+/** Team Members page: owner role OR admin type — full rights (2026-12-11). */
+export const canManageTeamMembers = () => isSupAdmin() || isOwner();
+
 // ---------------------------------------------------------------------------
 // Restricted (masked) users
 // ---------------------------------------------------------------------------

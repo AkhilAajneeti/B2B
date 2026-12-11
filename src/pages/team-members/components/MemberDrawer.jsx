@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import Select from "components/ui/Select";
+import { fetchTeam, fetchTeamUser } from "services/team.service";
+import { getStoredUser, isSupAdmin } from "utils/permission";
 import { fetchUserProfile } from "services/userProfile.service";
 import Icon from "components/AppIcon";
 import Input from "components/ui/Input";
@@ -11,6 +14,14 @@ import {
   buildUpdatePayload,
   isDeactivating,
 } from "../utils/memberForm";
+
+/**
+ * Assigned User dropdown — HIDDEN for now (2026-12-11). On CUserProfile the
+ * assigned user IS the member's login account, so re-pointing it could tie a
+ * profile to someone else's login. Flip to true once the backend confirms.
+ * While false, nothing is shown and assignedUserId is never sent.
+ */
+const SHOW_ASSIGNED_USER = false;
 
 /** Tinted icon tile beside a section title, matching the project drawer. */
 const SectionTitle = ({ icon, tone, title, hint }) => (
@@ -66,14 +77,6 @@ const ToggleRow = ({ checked, onChange, title, body, tone = "primary", disabled 
   );
 };
 
-const ReadOnly = ({ label, children }) => (
-  <div>
-    <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-      {label}
-    </p>
-    <p className="mt-0.5 break-words text-sm text-foreground">{children || "—"}</p>
-  </div>
-);
 
 /**
  * Add / edit a team member.
@@ -116,6 +119,68 @@ const MemberDrawer = ({ isOpen, member, onClose, onSubmit }) => {
   const [saving, setSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
+  /* ── Teams + Assigned User (Add only, decided 2026-12-11) ──────────────
+     Admin type: any team. Owner: only their own teams. Both start with the
+     signed-in user's own teams selected. Assigned User lists ONLY users of
+     the selected teams, so an admin is never picking from the whole org. */
+  const me = getStoredUser() || {};
+  const myTeamIds = useMemo(
+    () => [...new Set([...(me.teamsIds || []), me.defaultTeamId].filter(Boolean))],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isOpen],
+  );
+  const admin = isSupAdmin();
+  const [teamIds, setTeamIds] = useState([]);
+  const [assignedUserId, setAssignedUserId] = useState("");
+
+  const { data: teamsData } = useQuery({
+    queryKey: ["teams"],
+    queryFn: fetchTeam,
+    enabled: Boolean(isOpen),
+    staleTime: 1000 * 60 * 5,
+  });
+  const teamOptions = useMemo(() => {
+    const list = teamsData?.list || teamsData || [];
+    return (Array.isArray(list) ? list : [])
+      // Owner: own teams, plus whatever the member is in now (so it shows).
+      .filter((t) => admin || myTeamIds.includes(t.id) || (original.teamsIds || []).includes(t.id))
+      .map((t) => ({ value: t.id, label: t.name }));
+  }, [teamsData, admin, myTeamIds, original]);
+
+  const teamUserQueries = useQueries({
+    queries: (isOpen && SHOW_ASSIGNED_USER ? teamIds : []).map((id) => ({
+      queryKey: ["team-users-by-team", id],
+      queryFn: () => fetchTeamUser(id),
+      staleTime: 1000 * 60 * 10,
+    })),
+  });
+  const usersLoading = teamUserQueries.some((q) => q.isLoading);
+  const userOptions = useMemo(() => {
+    const seen = new Map();
+    for (const q of teamUserQueries) {
+      for (const u of q.data?.list || []) {
+        if (u?.id && !seen.has(u.id)) seen.set(u.id, { value: u.id, label: u.name || u.userName });
+      }
+    }
+    // Keep the member's current assignee listed even if outside these teams,
+    // so an edit never shows a blank for a value that is really there.
+    if (!isNew && original.assignedUserId && !seen.has(original.assignedUserId)) {
+      seen.set(original.assignedUserId, {
+        value: original.assignedUserId,
+        label: original.assignedUserName || original.assignedUserId,
+      });
+    }
+    return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teamUserQueries.map((q) => q.dataUpdatedAt).join(",")]);
+
+  // A chosen user who is no longer in the selected teams is dropped.
+  useEffect(() => {
+    if (assignedUserId && !usersLoading && teamUserQueries.length && !userOptions.some((o) => o.value === assignedUserId)) {
+      setAssignedUserId("");
+    }
+  }, [userOptions, usersLoading, assignedUserId]);
+
   // Fresh state every time the drawer opens or moves to another member, so
   // a half-typed form — and above all a typed password — never carries over.
   useEffect(() => {
@@ -126,6 +191,9 @@ const MemberDrawer = ({ isOpen, member, onClose, onSubmit }) => {
     setErrors({});
     setServerError("");
     setShowPassword(false);
+    setTeamIds(isNew ? myTeamIds : record?.teamsIds || []);
+    setAssignedUserId(isNew ? "" : record?.assignedUserId || "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, isNew, record]);
 
   // Escape closes, but not mid-save — the result would land on a closed form.
@@ -147,17 +215,37 @@ const MemberDrawer = ({ isOpen, member, onClose, onSubmit }) => {
   };
 
   const deactivating = !isNew && isDeactivating(form, original);
-  const dirty = isNew || buildUpdatePayload(form, original) !== null;
+  const teamsChanged =
+    [...teamIds].sort().join(",") !== [...(original.teamsIds || [])].sort().join(",");
+  const assigneeChanged =
+    SHOW_ASSIGNED_USER && (assignedUserId || "") !== (original.assignedUserId || "");
+  const dirty =
+    isNew || buildUpdatePayload(form, original) !== null || teamsChanged || assigneeChanged;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     const found = validateMember(form, { isNew });
+    if (teamIds.length === 0) found.teams = "Select at least one team";
     setErrors(found);
     if (Object.values(found).some(Boolean)) return;
 
     const payload = isNew
-      ? buildCreatePayload(form)
-      : buildUpdatePayload(form, original);
+      ? {
+          ...buildCreatePayload(form),
+          teamsIds: teamIds,
+          ...(SHOW_ASSIGNED_USER && assignedUserId ? { assignedUserId } : {}),
+        }
+      : (() => {
+          // Teams / assignee: sent only when actually changed.
+          const base = buildUpdatePayload(form, original) || {};
+          const sameTeams =
+            [...teamIds].sort().join(",") === [...(original.teamsIds || [])].sort().join(",");
+          if (!sameTeams) base.teamsIds = teamIds;
+          if (SHOW_ASSIGNED_USER && (assignedUserId || "") !== (original.assignedUserId || "")) {
+            base.assignedUserId = assignedUserId || null;
+          }
+          return Object.keys(base).length ? base : null;
+        })();
     if (!payload) {
       onClose(); // nothing changed — a request would only bump modifiedAt
       return;
@@ -409,6 +497,56 @@ const MemberDrawer = ({ isOpen, member, onClose, onSubmit }) => {
               )}
             </section>
 
+            {(isNew || record) && (
+              <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+                <SectionTitle
+                  icon="Users"
+                  tone="bg-violet-50/70 text-violet-600 dark:text-violet-300"
+                  title={SHOW_ASSIGNED_USER ? "Team & assignment" : "Team"}
+                />
+                <div className="space-y-4">
+                  <div>
+                    <Select
+                      label="Teams"
+                      multiple
+                      searchable
+                      options={teamOptions}
+                      value={teamIds}
+                      onChange={(v) => {
+                        setTeamIds(Array.isArray(v) ? v : v ? [v] : []);
+                        if (errors.teams) setErrors((e) => ({ ...e, teams: undefined }));
+                      }}
+                      placeholder="Select"
+                    />
+                    {errors.teams && <p className="mt-1.5 text-xs text-destructive">{errors.teams}</p>}
+                  </div>
+                  {SHOW_ASSIGNED_USER && (
+                  <div>
+                    <Select
+                      label="Assigned User"
+                      searchable
+                      clearable
+                      options={userOptions}
+                      value={assignedUserId}
+                      onChange={(v) => setAssignedUserId(v || "")}
+                      placeholder={
+                        teamIds.length === 0
+                          ? "Select a team first"
+                          : usersLoading
+                            ? "Loading users…"
+                            : "Select"
+                      }
+                      disabled={teamIds.length === 0}
+                    />
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      Only users from the selected teams are listed.
+                    </p>
+                  </div>
+                  )}
+                </div>
+              </section>
+            )}
+
             {/* Notes */}
             <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
               <SectionTitle
@@ -425,19 +563,6 @@ const MemberDrawer = ({ isOpen, member, onClose, onSubmit }) => {
               />
             </section>
 
-            {/* Read-only facts. Team and the linked login are the backend's:
-                moving someone out of your team would make them vanish from
-                this list, and the assigned user IS the link to the login. */}
-            {!isNew && (
-              <section className="rounded-2xl border border-dashed border-border p-4 sm:p-5">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <ReadOnly label="Team">
-                    {Object.values(original.teamsNames || {}).join(", ")}
-                  </ReadOnly>
-                  <ReadOnly label="Login account">{original.assignedUserName}</ReadOnly>
-                </div>
-              </section>
-            )}
           </div>
 
           {/* Footer */}

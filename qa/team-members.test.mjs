@@ -208,6 +208,7 @@ describe("the page and service", () => {
   const service = read("../src/services/userProfile.service.js");
   const page = read("../src/pages/team-members/index.jsx");
   const drawer = read("../src/pages/team-members/components/MemberDrawer.jsx");
+  const permission = read("../src/utils/permission.js");
   const routes = read("../src/Routes.jsx");
   const sidebar = read("../src/components/ui/Sidebar.jsx");
 
@@ -243,9 +244,10 @@ describe("the page and service", () => {
     assert.ok(!/delete/i.test(page.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")));
   });
 
-  test("owners only, and the route and sidebar share one predicate", () => {
-    assert.match(routes, /<ProtectedRoute allow=\{isOwner\}>\s*<TeamMembers \/>/);
-    assert.match(sidebar, /path: "\/team-members",[\s\S]{0,80}canSee: isOwner/);
+  test("owners and admin-type users, and the route and sidebar share one predicate", () => {
+    assert.match(routes, /<ProtectedRoute allow=\{canManageTeamMembers\}>\s*<TeamMembers \/>/);
+    assert.match(sidebar, /path: "\/team-members",[\s\S]{0,80}canSee: canManageTeamMembers/);
+    assert.match(permission, /canManageTeamMembers = \(\) => isSupAdmin\(\) \|\| isOwner\(\)/);
   });
 
   test("new logins clear the cached user list", () => {
