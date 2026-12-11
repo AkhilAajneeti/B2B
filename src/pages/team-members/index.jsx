@@ -212,6 +212,8 @@ const TeamMembers = () => {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  // Team filter — "" = all teams. Built from the members' own teamsNames.
+  const [teamFilter, setTeamFilter] = useState("");
   const [drawer, setDrawer] = useState({ open: false, member: null });
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
@@ -222,6 +224,18 @@ const TeamMembers = () => {
 
   const members = data?.list || [];
   const total = data?.total ?? members.length;
+
+  const teamOptions = useMemo(() => {
+    const map = new Map();
+    members.forEach((m) => {
+      Object.entries(m.teamsNames || {}).forEach(([id, name]) => {
+        if (id && !map.has(id)) map.set(id, name || id);
+      });
+    });
+    return [...map.entries()]
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [members]);
 
   const counts = useMemo(() => {
     const c = { all: members.length, active: 0, paused: 0, deactivated: 0, unknown: 0 };
@@ -242,12 +256,15 @@ const TeamMembers = () => {
     const q = search.trim().toLowerCase();
     return members.filter((m) => {
       if (filter !== "all" && memberStatus(m) !== filter) return false;
+      if (teamFilter && !(m.teamsIds || Object.keys(m.teamsNames || {})).includes(teamFilter)) {
+        return false;
+      }
       if (!q) return true;
       return [m.name, m.loginName, m.email, m.mobile]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q));
     });
-  }, [members, search, filter]);
+  }, [members, search, filter, teamFilter]);
 
   const openAdd = () => setDrawer({ open: true, member: null });
   const openEdit = (member) => setDrawer({ open: true, member });
@@ -415,6 +432,7 @@ const TeamMembers = () => {
         <section className="rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(16,24,40,.04),0_2px_8px_rgba(16,24,40,.05)]">
           {/* Toolbar */}
           <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center lg:w-auto">
             <div className="relative w-full sm:max-w-xs">
               <Icon
                 name="Search"
@@ -428,6 +446,38 @@ const TeamMembers = () => {
                 placeholder="Search name, username, email, mobile"
                 className="w-full rounded-lg border border-input bg-background py-2 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               />
+            </div>
+            {/* Team filter — only worth showing when there is more than one
+                team, so an owner (one team) does not see it. */}
+            {teamOptions.length > 1 && (
+              <div className="relative w-full sm:w-52">
+                <Icon
+                  name="Users"
+                  size={15}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                />
+                <select
+                  aria-label="Filter by team"
+                  value={teamFilter}
+                  onChange={(e) => setTeamFilter(e.target.value)}
+                  className={`w-full appearance-none rounded-lg border bg-background py-2 pl-9 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-ring ${
+                    teamFilter ? "border-primary/50 font-medium text-foreground" : "border-input text-muted-foreground"
+                  }`}
+                >
+                  <option value="">All teams</option>
+                  {teamOptions.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+                <Icon
+                  name="ChevronDown"
+                  size={15}
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+                />
+              </div>
+            )}
             </div>
             {/* Segmented control. One track, the selected option lifted onto
                 it — reads as "pick one of these" in a way four loose pills
