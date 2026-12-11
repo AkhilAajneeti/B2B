@@ -13,7 +13,6 @@ import {
   resendOtp,
   verifyOtp,
 } from "services/auth.service";
-import { setSessionGateway } from "services/apiBase";
 import OtpStep from "./OtpStep";
 import ForgotPassword from "./ForgotPassword";
 import { FORGOT_PASSWORD_ENABLED } from "services/passwordReset.service";
@@ -159,11 +158,9 @@ const LoginForm = ({ variant = "default" }) => {
    * A difference here would mean role gating or the `aajneeti` contact masking
    * behaving differently depending on which gateway signed you in.
    */
-  const commitSession = ({ headerToken, loginObject, acl, gateway }) => {
-    // Pin the session to the gateway that issued it BEFORE the token is
-    // stored: its token is valid nowhere else, so a request to any other
-    // gateway would 401 and bounce straight back to this screen.
-    const gatewayChanged = gateway ? setSessionGateway(gateway) : false;
+  // Production is the only gateway now (2026-12-11), so a session is no
+  // longer pinned to the one that issued it — see services/apiBase.
+  const commitSession = ({ headerToken, loginObject, acl }) => {
 
     const stored = persistSession({ token: headerToken, loginObject, acl });
     if (!stored) {
@@ -183,16 +180,6 @@ const LoginForm = ({ variant = "default" }) => {
     }
 
     const destination = returnTo || "/dashboard";
-
-    // A changed gateway needs a FULL page load, not a react-router navigate.
-    // `API_BASE_URL` is resolved once when the module is imported, so after a
-    // soft navigate every service would keep calling the gateway this tab
-    // opened with — the one that did NOT issue this token — and 401 on the
-    // first request.
-    if (gatewayChanged) {
-      window.location.assign(destination);
-      return true;
-    }
 
     // Back to whatever they were doing when the session died, else the
     // dashboard. `returnTo` is always a validated same-origin path.
