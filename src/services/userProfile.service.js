@@ -66,17 +66,58 @@ const failure = async (res, fallback) => {
 };
 
 export const fetchUserProfiles = async () => {
-  const params = new URLSearchParams({
-    maxSize: String(PAGE_SIZE),
-    offset: "0",
-    orderBy: "createdAt",
-    order: "desc",
-  });
-  const res = await fetch(`${API_BASE_URL}/CUserProfile?${params}`, {
-    headers: headers(),
-  });
-  if (!res.ok) throw await failure(res, "Could not load team members");
-  return res.json(); // { list, total }
+  // Page through EVERYTHING. One request capped the list at PAGE_SIZE (200),
+  // so an admin with more members silently saw only the first 200
+  // ("200 ALL MEMBERS", 2026-12-11).
+  const list = [];
+  let total = Infinity;
+  for (let offset = 0, page = 0; offset < total && page < 50; page++) {
+    const params = new URLSearchParams({
+      maxSize: String(PAGE_SIZE),
+      offset: String(offset),
+      orderBy: "createdAt",
+      order: "desc",
+    });
+    const res = await fetch(`${API_BASE_URL}/CUserProfile?${params}`, {
+      headers: headers(),
+    });
+    if (!res.ok) throw await failure(res, "Could not load team members");
+    const data = await res.json();
+    const rows = data?.list || [];
+    total = typeof data?.total === "number" ? data.total : rows.length;
+    list.push(...rows);
+    if (!rows.length) break;
+    offset += rows.length;
+  }
+  return { list, total: list.length };
+};
+
+/**
+ * Ids of every User in a team — for the Team Members team filter. The
+ * CUserProfile list does not carry teams, so a member is matched to a team
+ * through its login (`assignedUserId`). Paged: Espo's default page is 20.
+ */
+export const fetchTeamUserIds = async (teamId) => {
+  const ids = new Set();
+  let total = Infinity;
+  for (let offset = 0, page = 0; offset < total && page < 50; page++) {
+    const params = new URLSearchParams({
+      maxSize: String(PAGE_SIZE),
+      offset: String(offset),
+      select: "id",
+    });
+    const res = await fetch(`${API_BASE_URL}/Team/${teamId}/users?${params}`, {
+      headers: headers(),
+    });
+    if (!res.ok) throw await failure(res, "Could not load this team's users");
+    const data = await res.json();
+    const rows = data?.list || [];
+    total = typeof data?.total === "number" ? data.total : rows.length;
+    rows.forEach((u) => u?.id && ids.add(u.id));
+    if (!rows.length) break;
+    offset += rows.length;
+  }
+  return ids;
 };
 
 /**

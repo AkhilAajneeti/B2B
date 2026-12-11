@@ -4,11 +4,14 @@ import toast from "react-hot-toast";
 import Icon from "components/AppIcon";
 import {
   fetchUserProfiles,
+  fetchTeamUserIds,
   createUserProfile,
   updateUserProfile,
 } from "services/userProfile.service";
 import MemberDrawer from "./components/MemberDrawer";
 import { memberStatus } from "./utils/memberForm";
+import { fetchTeam } from "services/team.service";
+import { isSupAdmin } from "utils/permission";
 
 /**
  * Team Members — owners add and manage their own team's CRM logins.
@@ -225,17 +228,27 @@ const TeamMembers = () => {
   const members = data?.list || [];
   const total = data?.total ?? members.length;
 
+  // Team filter — admins only (an owner has one team). Teams come from the
+  // Team list, since CUserProfile list rows carry no teams.
+  const admin = isSupAdmin();
+  const { data: teamsData } = useQuery({
+    queryKey: ["teams"],
+    queryFn: fetchTeam,
+    enabled: admin,
+    staleTime: 1000 * 60 * 5,
+  });
   const teamOptions = useMemo(() => {
-    const map = new Map();
-    members.forEach((m) => {
-      Object.entries(m.teamsNames || {}).forEach(([id, name]) => {
-        if (id && !map.has(id)) map.set(id, name || id);
-      });
-    });
-    return [...map.entries()]
-      .map(([value, label]) => ({ value, label }))
+    const list = teamsData?.list || teamsData || [];
+    return (Array.isArray(list) ? list : [])
+      .map((t) => ({ value: t.id, label: t.name || t.id }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [members]);
+  }, [teamsData]);
+  const { data: teamUserIds, isFetching: teamLoading } = useQuery({
+    queryKey: ["team-user-ids", teamFilter],
+    queryFn: () => fetchTeamUserIds(teamFilter),
+    enabled: Boolean(teamFilter),
+    staleTime: 1000 * 60 * 5,
+  });
 
   const counts = useMemo(() => {
     const c = { all: members.length, active: 0, paused: 0, deactivated: 0, unknown: 0 };
@@ -256,15 +269,19 @@ const TeamMembers = () => {
     const q = search.trim().toLowerCase();
     return members.filter((m) => {
       if (filter !== "all" && memberStatus(m) !== filter) return false;
-      if (teamFilter && !(m.teamsIds || Object.keys(m.teamsNames || {})).includes(teamFilter)) {
-        return false;
+      if (teamFilter) {
+        // Match through the login; fall back to the row's own teams if sent.
+        const inTeam =
+          (teamUserIds && m.assignedUserId && teamUserIds.has(m.assignedUserId)) ||
+          (m.teamsIds || []).includes(teamFilter);
+        if (!inTeam) return false;
       }
       if (!q) return true;
       return [m.name, m.loginName, m.email, m.mobile]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q));
     });
-  }, [members, search, filter, teamFilter]);
+  }, [members, search, filter, teamFilter, teamUserIds]);
 
   const openAdd = () => setDrawer({ open: true, member: null });
   const openEdit = (member) => setDrawer({ open: true, member });
@@ -447,9 +464,8 @@ const TeamMembers = () => {
                 className="w-full rounded-lg border border-input bg-background py-2 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
-            {/* Team filter — only worth showing when there is more than one
-                team, so an owner (one team) does not see it. */}
-            {teamOptions.length > 1 && (
+            {/* Team filter — admins only; an owner has a single team. */}
+            {admin && teamOptions.length > 0 && (
               <div className="relative w-full sm:w-52">
                 <Icon
                   name="Users"
@@ -464,7 +480,7 @@ const TeamMembers = () => {
                     teamFilter ? "border-primary/50 font-medium text-foreground" : "border-input text-muted-foreground"
                   }`}
                 >
-                  <option value="">All teams</option>
+                  <option value="">{teamLoading ? "Loading…" : "All teams"}</option>
                   {teamOptions.map((t) => (
                     <option key={t.value} value={t.value}>
                       {t.label}
