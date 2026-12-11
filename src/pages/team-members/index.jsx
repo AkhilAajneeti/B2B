@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import Icon from "components/AppIcon";
+import Select from "components/ui/Select";
 import {
   fetchUserProfiles,
   fetchTeamUserIds,
@@ -240,7 +241,15 @@ const TeamMembers = () => {
   const teamOptions = useMemo(() => {
     const list = teamsData?.list || teamsData || [];
     return (Array.isArray(list) ? list : [])
-      .map((t) => ({ value: t.id, label: t.name || t.id }))
+      .map((t) => ({
+        value: t.id,
+        // "AmitSinghAajneeti" → "Amit Singh Aajneeti" — run-together names
+        // are hard to scan and to search for.
+        label: (t.name || t.id)
+          .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+          .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+          .trim(),
+      }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [teamsData]);
   const { data: teamUserIds, isFetching: teamLoading } = useQuery({
@@ -464,33 +473,21 @@ const TeamMembers = () => {
                 className="w-full rounded-lg border border-input bg-background py-2 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
-            {/* Team filter — admins only; an owner has a single team. */}
+            {/* Team filter — admins only; an owner has a single team.
+                The app's searchable Select: hundreds of teams are unusable
+                in a plain <select>. */}
             {admin && teamOptions.length > 0 && (
-              <div className="relative w-full sm:w-52">
-                <Icon
-                  name="Users"
-                  size={15}
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-                />
-                <select
+              <div className="w-full sm:w-64">
+                <Select
                   aria-label="Filter by team"
+                  options={teamOptions}
                   value={teamFilter}
-                  onChange={(e) => setTeamFilter(e.target.value)}
-                  className={`w-full appearance-none rounded-lg border bg-background py-2 pl-9 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-ring ${
-                    teamFilter ? "border-primary/50 font-medium text-foreground" : "border-input text-muted-foreground"
-                  }`}
-                >
-                  <option value="">{teamLoading ? "Loading…" : "All teams"}</option>
-                  {teamOptions.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-                <Icon
-                  name="ChevronDown"
-                  size={15}
-                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+                  onChange={(v) => setTeamFilter(v || "")}
+                  placeholder="All teams"
+                  searchable
+                  clearable
+                  loading={teamLoading}
+                  dropdownClassName="sm:min-w-[22rem]"
                 />
               </div>
             )}
