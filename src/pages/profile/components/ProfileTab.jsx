@@ -47,7 +47,11 @@ const ProfileTab = () => {
           createdAt: data.createdAt,
           lastAccess: data.lastAccess,
           avatarId: data.avatarId,
+          // Read-only here: only admins change it (Team Members page).
+          // Backend keeps this in sync with CUserProfile (2026-12-10).
+          leadAllocation: data.cLeadAllocation === true,
         });
+
       } catch (error) {
         console.error("Error fetching profile:", error);
       }
@@ -278,6 +282,34 @@ const ProfileTab = () => {
                   </label>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* Lead allocation — shown, never editable by the user themself.
+              Admins switch it on the Team Members page. */}
+          {profileData?.id && (
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-muted/40 px-4 py-3">
+              <div className="flex items-center gap-3">
+                <Icon name="Target" size={18} className="text-primary" />
+                <div>
+                  <p className="text-sm font-medium text-card-foreground">Lead allocation</p>
+                  <p className="text-xs text-muted-foreground">
+                    {profileData.leadAllocation
+                      ? "New leads are being assigned to you."
+                      : "New leads are not being assigned to you."}{" "}
+                    Only an admin can change this.
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                  profileData.leadAllocation
+                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                    : "bg-slate-500/15 text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                {profileData.leadAllocation ? "On" : "Off"}
+              </span>
             </div>
           )}
 

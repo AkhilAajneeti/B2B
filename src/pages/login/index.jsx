@@ -515,7 +515,10 @@ const LoginPage = () => {
                 copyright: at phone widths the form is full-width and a pinned
                 mark would land on top of it. */}
             <div className="mt-10 border-t border-slate-200 pt-6">
-              <p className="text-xs text-slate-400">
+              {/* pr-28 keeps the line clear of the pinned "Powered by" mark
+                  (w-24) when a tall screen — the password reset — pushes
+                  this row down to the panel's bottom edge. */}
+              <p className="pr-28 text-xs text-slate-400">
                 © {new Date().getFullYear()} AAJneeti Connect Limited. All rights
                 reserved.
               </p>

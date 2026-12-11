@@ -44,6 +44,7 @@ const TITLES = {
   "/sitevisite": "Site Visits",
   "/reports": "Reports",
   "/team-performance": "Team Performance",
+  "/team-members": "Team Members",
   // "/call" ("Training") and "/sales-team" ("Sales Team") dropped 2026-12-01
   // with their routes (see Routes.jsx). Both paths now fall through to the
   // NotFound route, and leaving them here would have titled that 404 page

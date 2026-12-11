@@ -8,6 +8,7 @@ import ProtectedRoute from "routes/ProtectedRoute";
 import {
   canSeeTeamPerformance,
   isElevated,
+  isOwner,
   isSupAdmin,
 } from "utils/permission";
 import AppLayout from "components/ui/AppLayout";
@@ -30,6 +31,7 @@ const InactiveLeadsPage = lazy(() => import("./pages/inactive-leads"));
 const EmailsPage      = lazy(() => import("./pages/emails"));
 const Reports         = lazy(() => import("./pages/reports"));
 const TeamPerformance = lazy(() => import("./pages/team-performance"));
+const TeamMembers = lazy(() => import("./pages/team-members"));
 const Activities      = lazy(() => import("./pages/activities"));
 const Profile         = lazy(() => import("pages/profile"));
 const TaskPage        = lazy(() => import("pages/tasks"));
@@ -177,6 +179,17 @@ const Routes = () => {
               element={
                 <ProtectedRoute allow={canSeeTeamPerformance}>
                   <TeamPerformance />
+                </ProtectedRoute>
+              }
+            />
+            {/* Owners only — the same `isOwner` the sidebar entry uses, so the
+                button and the URL cannot disagree about who may open it.
+                Every save here creates or changes a real CRM login. */}
+            <Route
+              path="/team-members"
+              element={
+                <ProtectedRoute allow={isOwner}>
+                  <TeamMembers />
                 </ProtectedRoute>
               }
             />

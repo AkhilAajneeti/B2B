@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { motion } from "framer-motion";
 
 import Icon from "../../components/AppIcon";
 import ProfileTab from "./components/ProfileTab";
@@ -23,12 +24,13 @@ const Profile = () => {
       icon: "User",
       description: "Personal information and preferences",
     },
-    // {
-    //   id: "password",
-    //   label: "Password",
-    //   icon: "Building2",
-    //   description: "Make your password you first priority",
-    // },
+    // Every signed-in user, any role (2026-12-10).
+    {
+      id: "password",
+      label: "Password",
+      icon: "Lock",
+      description: "Change the password you sign in with",
+    },
   ];
 
   const renderTabContent = () => {
@@ -66,21 +68,33 @@ const Profile = () => {
             {/* Desktop Tabs */}
             <div className="hidden lg:block border-b border-border">
               <nav className="flex space-x-8 px-6">
-                {tabs?.map((tab) => (
-                  <button
-                    key={tab?.id}
-                    onClick={() => setActiveTab(tab?.id)}
-                    className={`
-                      flex items-center space-x-2 py-4 px-2 border-b-2 font-medium text-sm transition-smooth
-                      ${activeTab === tab?.id
-                        ? 'border-primary text-primary' :'border-transparent text-muted-foreground hover:text-foreground hover:border-muted'
-                      }
-                    `}
-                  >
-                    <Icon name={tab?.icon} size={18} />
-                    <span>{tab?.label}</span>
-                  </button>
-                ))}
+                {tabs?.map((tab) => {
+                  const active = activeTab === tab?.id;
+                  return (
+                    <button
+                      key={tab?.id}
+                      onClick={() => setActiveTab(tab?.id)}
+                      className={`group relative flex items-center space-x-2 py-4 px-2 font-medium text-sm transition-colors duration-200 ${
+                        active ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <Icon name={tab?.icon} size={18} />
+                      <span>{tab?.label}</span>
+                      {/* Hover preview: a soft pill that grows from the centre. */}
+                      {!active && (
+                        <span className="pointer-events-none absolute inset-x-1 -bottom-px h-1 origin-center scale-x-0 rounded-t-full bg-primary/30 transition-transform duration-300 ease-out group-hover:scale-x-100" />
+                      )}
+                      {/* Active pill — thick, rounded-top, slides between tabs. */}
+                      {active && (
+                        <motion.span
+                          layoutId="profile-tab-pill"
+                          className="pointer-events-none absolute inset-x-0 -bottom-px h-1 rounded-t-full bg-primary shadow-[0_-2px_8px_-1px_var(--tw-shadow-color)] shadow-primary/50"
+                          transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
               </nav>
             </div>
 

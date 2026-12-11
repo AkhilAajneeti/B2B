@@ -6,6 +6,7 @@ import {
   isElevated,
   isSupAdmin,
   isMaskedUser,
+  isOwner,
   canSeeTeamPerformance,
 } from "../../utils/permission";
 import Diya from "../festive/Diya";
@@ -85,6 +86,12 @@ const NAV_ICON_STYLES = {
     row: "hover:bg-teal-50",
     tile: "group-hover:bg-teal-100",
     bar: "bg-teal-600",
+  },
+  "/team-members": {
+    icon: "text-orange-500 dark:text-orange-400",
+    row: "hover:bg-orange-50",
+    tile: "group-hover:bg-orange-100",
+    bar: "bg-orange-500",
   },
   "/import": {
     icon: "text-sky-500 dark:text-sky-400",
@@ -177,6 +184,7 @@ const NAV_SECTIONS = {
   "/activities": "Insights",
   "/reports": "Insights",
   "/team-performance": "Insights",
+  "/team-members": "Account",
   "/import": "Account",
   "/settings": "Account",
   "/help": "Account",
@@ -332,6 +340,16 @@ const Sidebar = ({ isOpen = false, onClose }) => {
       // route uses, so the button and the URL can never disagree about who may
       // open this — the failure mode a separate boolean flag invites.
       canSee: canSeeTeamPerformance,
+    },
+    {
+      // Owners add and manage their own team's logins here (CUserProfile).
+      // `canSee` is the route's own predicate, so the entry and the URL
+      // always agree.
+      label: "Team Members",
+      path: "/team-members",
+      icon: "UserCog",
+      badge: null,
+      canSee: isOwner,
     },
     {
       label: "Import",

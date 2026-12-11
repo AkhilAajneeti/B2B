@@ -70,7 +70,16 @@ const NotificationDropdown = () => {
   }, [page]);
   useEffect(() => {
     if (notifications.length > prevCountRef.current) {
-      audioRef.current?.play();
+      // `.play()` returns a PROMISE, and it rejects routinely: the browser
+      // blocks audio before the user has interacted with the page, and
+      // `/notification.mp3` is not in public/ at all, so it rejects with
+      // NotSupportedError every time. Unhandled, that surfaced as
+      // "Uncaught (in promise)" in the console on every new notification —
+      // noise that buries real errors while debugging.
+      //
+      // A chime failing is not worth telling anyone about, so it is swallowed
+      // rather than reported.
+      audioRef.current?.play?.()?.catch(() => {});
     }
     prevCountRef.current = notifications.length;
   }, [notifications]);

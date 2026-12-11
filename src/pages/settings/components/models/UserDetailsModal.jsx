@@ -314,6 +314,26 @@ const UserDetailsModal = ({ user, onClose, getStatusBadge }) => {
                   label="Status"
                   value={getStatusBadge?.(user.isActive ? "Active" : "Inactive")}
                 />
+                {/* User.cLeadAllocation — the same flag the edit form sets. */}
+                <InfoRow
+                  icon="Target"
+                  label="Lead Allocation"
+                  value={
+                    user.cLeadAllocation === undefined ? (
+                      "—"
+                    ) : (
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          user.cLeadAllocation
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                            : "bg-slate-500/15 text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
+                        {user.cLeadAllocation ? "On" : "Off"}
+                      </span>
+                    )
+                  }
+                />
                 <InfoRow
                   icon="Star"
                   label="Default Team"

@@ -159,6 +159,14 @@ export const canEntityRecord = (entity, action, record) => {
 
   const user = getStoredUser();
 
+  // For User, "own" means YOUR OWN account and nothing else. The generic rule
+  // below counts createdById, so anyone who had created a colleague's login
+  // got an Edit button on that colleague (seen 2026-12-10). Team scope on User
+  // is treated the same way — no editing other people's accounts by team.
+  if (entity === "User" && (access === "own" || access === "team")) {
+    return !!record?.id && !!user?.id && String(record.id) === String(user.id);
+  }
+
   if (access === "own") return isOwnRecord(record, user);
   if (access === "team") return isOwnRecord(record, user) || isTeamRecord(record, user);
 

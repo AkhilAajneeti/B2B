@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { motion } from "framer-motion";
 
 import TricolorBurst from "../../components/TricolorBurst";
 import Icon from "../../components/AppIcon";
@@ -6,6 +7,7 @@ import CompanyTab from "./components/CompanyTab";
 import TeamsTab from "./components/TeamsTab";
 import PipelineTab from "./components/PipelineTab";
 import UserTab from "./components/UserTab";
+import ChangePassword from "../profile/components/changePassword";
 
 const Settings = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -32,6 +34,13 @@ const Settings = () => {
       icon: "Users",
       description: "Create and manage custom fields",
     },
+    // The signed-in user's OWN password — same form as Profile → Password.
+    {
+      id: "password",
+      label: "Change Password",
+      icon: "Lock",
+      description: "Change the password you sign in with",
+    },
   ];
 
   const renderTabContent = () => {
@@ -42,6 +51,8 @@ const Settings = () => {
         return <UserTab />;
       case "team":
         return <TeamsTab />;
+      case "password":
+        return <ChangePassword />;
       case "pipeline":
         return <PipelineTab />;
       default:
@@ -78,23 +89,33 @@ const Settings = () => {
             {/* Desktop Tabs */}
             <div className="hidden lg:block border-b border-border">
               <nav className="flex space-x-8 px-6">
-                {tabs?.map((tab) => (
-                  <button
-                    key={tab?.id}
-                    onClick={() => setActiveTab(tab?.id)}
-                    className={`
-                      flex items-center space-x-2 py-4 px-2 border-b-2 font-medium text-sm transition-smooth
-                      ${
-                        activeTab === tab?.id
-                          ? "border-primary text-primary"
-                          : "border-transparent text-muted-foreground hover:text-foreground hover:border-muted"
-                      }
-                    `}
-                  >
-                    <Icon name={tab?.icon} size={18} />
-                    <span>{tab?.label}</span>
-                  </button>
-                ))}
+                {tabs?.map((tab) => {
+                  const active = activeTab === tab?.id;
+                  return (
+                    <button
+                      key={tab?.id}
+                      onClick={() => setActiveTab(tab?.id)}
+                      className={`group relative flex items-center space-x-2 py-4 px-2 font-medium text-sm transition-colors duration-200 ${
+                        active ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <Icon name={tab?.icon} size={18} />
+                      <span>{tab?.label}</span>
+                      {/* Hover preview: a soft pill that grows from the centre. */}
+                      {!active && (
+                        <span className="pointer-events-none absolute inset-x-1 -bottom-px h-1 origin-center scale-x-0 rounded-t-full bg-primary/30 transition-transform duration-300 ease-out group-hover:scale-x-100" />
+                      )}
+                      {/* Active pill — thick, rounded-top, slides between tabs. */}
+                      {active && (
+                        <motion.span
+                          layoutId="settings-tab-pill"
+                          className="pointer-events-none absolute inset-x-0 -bottom-px h-1 rounded-t-full bg-primary shadow-[0_-2px_8px_-1px_var(--tw-shadow-color)] shadow-primary/50"
+                          transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
               </nav>
             </div>
 

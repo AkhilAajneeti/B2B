@@ -26,6 +26,7 @@ const FILES = [
   "../src/pages/login/index.jsx",
   "../src/pages/login/components/LoginForm.jsx",
   "../src/pages/login/components/OtpStep.jsx",
+  "../src/pages/login/components/ForgotPassword.jsx",
 ];
 
 /**

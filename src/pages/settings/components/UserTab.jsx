@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { canCreate, canDelete, canEntityRecord, getStoredUser } from "../../../utils/permission.js";
+import { canCreate, canDelete, canEntityRecord, getStoredUser, isSupAdmin } from "../../../utils/permission.js";
 import Icon from "../../../components/AppIcon";
 import Image from "../../../components/AppImage";
 import Button from "../../../components/ui/Button";
@@ -63,6 +63,15 @@ const UserTab = () => {
   // explicitly opts in — most edits don't change the password.
   const [changePassword, setChangePassword] = useState(false);
   const [isShowDetails, setIsShowDetails] = useState(false);
+  // The full edit form here changes type, teams, roles, lead allocation and
+  // passwords — admin work. A non-admin may only change their own name, email
+  // and mobile, and does that on the Profile page (field-checked there), so
+  // their own row here gets View, not Edit (decided 2026-12-10).
+  const canEditMember = (member) => {
+    if (!canEntityRecord("User", "edit", member)) return false;
+    if (isSupAdmin()) return true;
+    return String(member?.id) !== String(getStoredUser()?.id);
+  };
   const [selectedUser, setSelectedUser] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [detailsLoadingId, setDetailsLoadingId] = useState(null);
@@ -80,6 +89,8 @@ const UserTab = () => {
     gender: "",
     type: "regular",
     isActive: true,
+    // On by default for a new user (decided 2026-12-10).
+    leadAllocation: true,
     teamsIds: [],
     defaultTeamId: "",
     rolesIds: [],
@@ -129,6 +140,8 @@ const UserTab = () => {
     gender: u.gender || "",
     type: u.type || "regular",
     isActive: u.isActive !== undefined ? !!u.isActive : true,
+    // Only a missing value falls back to on; a stored `false` stays false.
+    leadAllocation: u.cLeadAllocation !== undefined ? u.cLeadAllocation === true : true,
     teamsIds: u.teamsIds || (u.defaultTeamId ? [u.defaultTeamId] : []),
     defaultTeamId: u.defaultTeamId || "",
     rolesIds: u.rolesIds || [],
@@ -221,6 +234,7 @@ const UserTab = () => {
       gender: inviteData.gender || null,
       type: inviteData.type,
       isActive: !!inviteData.isActive,
+      cLeadAllocation: !!inviteData.leadAllocation,
       teamsIds,
       defaultTeamId,
       rolesIds: inviteData.rolesIds || [],
@@ -235,6 +249,7 @@ const UserTab = () => {
       setIsLoading(true);
       if (isEdit) {
         await updateUser(inviteData.id, payload);
+        // Backend syncs cLeadAllocation to CUserProfile (2026-12-10).
         toast.success("User updated successfully ✅");
       } else {
         await createUser(payload);
@@ -992,7 +1007,7 @@ const UserTab = () => {
                   {/* Actions stay on the card rather than behind a menu: with
                       two of them, a menu is an extra tap for nothing. */}
                   <div className="flex shrink-0 items-center gap-1">
-                    {canEntityRecord("User", "edit", member) ? (
+                    {canEditMember(member) ? (
                       <Button
                         variant="ghost"
                         size="icon"
@@ -1180,7 +1195,7 @@ const UserTab = () => {
                     </td>
                     <td className="py-4 px-4 text-right">
                       <div className="flex items-center justify-end space-x-2">
-                        {canEntityRecord('User', 'edit', member) ? (
+                        {canEditMember(member) ? (
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1463,6 +1478,21 @@ const UserTab = () => {
                               }
                             />
                           </div>
+                        </div>
+
+                        {/* Lead allocation — on by default for new users. */}
+                        <div>
+                          <label className="text-sm font-medium mb-2 block">Lead Allocation</label>
+                          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                            <Input
+                              type="checkbox"
+                              checked={!!inviteData?.leadAllocation}
+                              onChange={(e) =>
+                                handleInviteChange("leadAllocation", e?.target?.checked)
+                              }
+                            />
+                            Assign new leads to this user
+                          </label>
                         </div>
 
                         {/* Teams (multi) | Default Team */}

@@ -175,6 +175,40 @@ export const updateUser = async (id, payload) => {
 };
 
 
+/**
+ * The signed-in user changes their OWN password — any role or type.
+ * EspoCRM's own call (seen from the CRM UI on 2026-12-10):
+ *   PUT /UserSecurity/password  { currentPassword, password }
+ * Never throws; returns { ok } or { ok:false, reason } so the screen can say
+ * exactly what went wrong. A wrong current password is a 403, NOT a session
+ * problem — only a 401 ends the session.
+ */
+export const changeOwnPassword = async (currentPassword, password) => {
+  const token = localStorage.getItem("auth_token");
+  try {
+    const res = await fetch(`${API_BASE_URL}/UserSecurity/password`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        token,
+      },
+      body: JSON.stringify({ currentPassword, password }),
+    });
+    if (res.ok) return { ok: true };
+    if (res.status === 401) {
+      handleUnauthorized();
+      return { ok: false, reason: "session" };
+    }
+    if (res.status === 403) return { ok: false, reason: "wrong_current" };
+    // Espo puts its reason (e.g. a password-policy message) in this header.
+    const detail = res.headers?.get?.("X-Status-Reason") || "";
+    return { ok: false, reason: "rejected", detail, http: res.status };
+  } catch {
+    return { ok: false, reason: "network" };
+  }
+};
+
 export const deleteUser = async (id) => {
   const token = localStorage.getItem("auth_token");
   const res = await fetch(

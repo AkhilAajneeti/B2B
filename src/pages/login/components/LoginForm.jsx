@@ -15,6 +15,8 @@ import {
 } from "services/auth.service";
 import { setSessionGateway } from "services/apiBase";
 import OtpStep from "./OtpStep";
+import ForgotPassword from "./ForgotPassword";
+import { FORGOT_PASSWORD_ENABLED } from "services/passwordReset.service";
 
 /** Where a pending OTP challenge is parked so a refresh does not lose it. */
 const PENDING_CHALLENGE_KEY = "pendingChallenge";
@@ -52,6 +54,12 @@ const LoginForm = ({ variant = "default" }) => {
   // Where to return after signing in. Set only when we arrived here because a
   // session expired mid-work; otherwise sign-in goes to the dashboard.
   const [returnTo, setReturnTo] = useState("");
+  // "login" or "forgot". The reset flow replaces this form in the SAME card
+  // rather than routing away, so the splash and festive styling carry over.
+  const [view, setView] = useState("login");
+  // Success message from a password reset, shown above the form as a green
+  // banner — the gateway's own wording, verbatim.
+  const [notice, setNotice] = useState("");
 
   // Explain an involuntary logout. Without this the person is dropped on a
   // login screen with no reason given, which reads as the app having crashed —
@@ -238,6 +246,8 @@ const LoginForm = ({ variant = "default" }) => {
 
     if (!validateForm()) return;
 
+    // The reset banner has done its job once they try to sign in.
+    setNotice("");
     setIsLoading(true);
     setErrors({});
     // Gateway host comes from VITE_API_BASE_URL via services/apiBase —
@@ -356,6 +366,25 @@ const LoginForm = ({ variant = "default" }) => {
     show: { opacity: 1, y: 0 },
   };
 
+  if (view === "forgot") {
+    return (
+      <ForgotPassword
+        festive={festive}
+        // Called with the gateway's success message after a reset, or with
+        // nothing for "Back to login". Never signs anyone in: the CRM has
+        // just ended every session for this account.
+        onBack={(successMessage) => {
+          setView("login");
+          setNotice(successMessage || "");
+          // The password box must be empty — the old one is exactly what
+          // the person just replaced.
+          setFormData((prev) => ({ ...prev, password: "" }));
+          setErrors({});
+        }}
+      />
+    );
+  }
+
   // Step 2. Rendered in place of the credentials form rather than over it as
   // a modal: a dialog floating above a still-filled password field invites
   // the person to dismiss it and retry, which would silently invalidate the
@@ -387,6 +416,18 @@ const LoginForm = ({ variant = "default" }) => {
       className="space-y-5"
       noValidate
     >
+      {notice && !errors.general && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          role="status"
+          className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5"
+        >
+          <Icon name="CheckCircle2" size={16} className="mt-0.5 shrink-0 text-emerald-600" />
+          <p className="text-sm text-emerald-800">{notice}</p>
+        </motion.div>
+      )}
+
       {errors.general && (
         <motion.div
           initial={{ opacity: 0, y: -6 }}
@@ -486,7 +527,7 @@ const LoginForm = ({ variant = "default" }) => {
       </motion.div>
 
       {/* Remember + forgot */}
-      <motion.div variants={item} className="flex items-center pt-1">
+      <motion.div variants={item} className="flex items-center justify-between gap-3 pt-1">
         <label className="inline-flex cursor-pointer select-none items-center gap-2.5 text-sm text-slate-600">
           {/* Native checkbox is visually hidden (the forms plugin forces
               appearance:none, which ignores accent-color); we render a fully
@@ -512,6 +553,19 @@ const LoginForm = ({ variant = "default" }) => {
           </span>
           Keep me signed in
         </label>
+        {/* Shown on localhost only until the backend ships its endpoints —
+            see FORGOT_PASSWORD_ENABLED. A live sign-in page must not offer a
+            reset that cannot complete. */}
+        {FORGOT_PASSWORD_ENABLED && (
+          <button
+            type="button"
+            onClick={() => setView("forgot")}
+            disabled={isLoading}
+            className="text-sm font-semibold text-[#AC2334] transition-colors hover:text-[#7E1626] hover:underline disabled:opacity-50"
+          >
+            Forgot password?
+          </button>
+        )}
       </motion.div>
 
       {/* Submit */}
