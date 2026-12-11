@@ -244,10 +244,34 @@ describe("the page and service", () => {
     assert.ok(!/delete/i.test(page.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")));
   });
 
-  test("owners and admin-type users, and the route and sidebar share one predicate", () => {
+  test("owners, admin-type users and managers, and the route and sidebar share one predicate", () => {
     assert.match(routes, /<ProtectedRoute allow=\{canManageTeamMembers\}>\s*<TeamMembers \/>/);
     assert.match(sidebar, /path: "\/team-members",[\s\S]{0,80}canSee: canManageTeamMembers/);
-    assert.match(permission, /canManageTeamMembers = \(\) => isSupAdmin\(\) \|\| isOwner\(\)/);
+    assert.match(permission, /canAddTeamMembers = \(\) => isSupAdmin\(\) \|\| isOwner\(\)/);
+    assert.match(permission, /canManageTeamMembers = \(\) => canAddTeamMembers\(\) \|\| isManager\(\)/);
+  });
+
+  test("a manager edits only: no Add, no Teams, never an owner's row", () => {
+    const drawer = readFileSync(
+      fileURLToPath(new URL("../src/pages/team-members/components/MemberDrawer.jsx", import.meta.url)),
+      "utf8",
+    );
+    const page = readFileSync(
+      fileURLToPath(new URL("../src/pages/team-members/index.jsx", import.meta.url)),
+      "utf8",
+    );
+    // Add is gated on full rights, in the handler as well as the buttons.
+    assert.match(page, /const openAdd = \(\) => fullRights &&/);
+    assert.match(page, /\{fullRights && \(\s*<button[\s\S]{0,120}onClick=\{openAdd\}/);
+    // Edit + lead switch both go through canEditMember, which fails closed.
+    assert.match(page, /const openEdit = \(member\) => canEditMember\(member\) &&/);
+    assert.match(page, /canEditMember\(member\) && toggleLeads\.mutate/);
+    assert.match(page, /fullRights \|\| Boolean\(ownerIds && m\.assignedUserId && !ownerIds\.has\(m\.assignedUserId\)\)/);
+    // Drawer: no Teams section, no team check, teamsIds never sent.
+    assert.match(drawer, /const showTeams = canAddTeamMembers\(\)/);
+    assert.match(drawer, /\{showTeams && \(isNew \|\| record\) && \(/);
+    assert.match(drawer, /if \(showTeams && teamIds\.length === 0\)/);
+    assert.match(drawer, /if \(showTeams && !sameTeams\) base\.teamsIds/);
   });
 
   test("new logins clear the cached user list", () => {

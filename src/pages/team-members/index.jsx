@@ -6,20 +6,23 @@ import Select from "components/ui/Select";
 import {
   fetchUserProfiles,
   fetchTeamUserIds,
+  fetchOwnerUserIds,
   createUserProfile,
   updateUserProfile,
 } from "services/userProfile.service";
 import MemberDrawer from "./components/MemberDrawer";
 import { memberStatus } from "./utils/memberForm";
 import { fetchTeam } from "services/team.service";
-import { isSupAdmin } from "utils/permission";
+import { isSupAdmin, canAddTeamMembers } from "utils/permission";
 
 /**
  * Team Members — owners add and manage their own team's CRM logins.
  *
  * Backed by EspoCRM's `CUserProfile`. Every save here changes a real login:
  * the backend creates the account on add, and syncs name, email, password and
- * access on edit. Owners and admin-type users (route + sidebar share `canManageTeamMembers`), and EspoCRM
+ * access on edit. Owners and admin-type users have full rights; Managers can
+ * only EDIT, never add, and never an Owner's row (route + sidebar share
+ * `canManageTeamMembers`), and EspoCRM
  * scopes the list to the owner's own team.
  *
  * There is no Delete, on purpose. The backend's guide is explicit: deactivate
@@ -125,13 +128,25 @@ const StatusPill = ({ status }) => {
  * clicks would otherwise send two opposite requests and leave the result
  * depending on which one the server happened to finish last.
  */
-const LeadToggle = ({ member, pending, onToggle }) => {
+const LeadToggle = ({ member, pending, onToggle, readOnly = false }) => {
   // No value in the list response → we do not know the current state, and a
   // switch drawn "off" would be a guess. Show nothing to flip.
   if (!("leadAllocation" in member)) {
     return <span className="text-xs text-muted-foreground">—</span>;
   }
   const on = Boolean(member.leadAllocation);
+  // Locked row (a Manager looking at an Owner): show the state, no switch.
+  if (readOnly) {
+    return (
+      <span
+        className={`text-xs font-medium ${
+          on ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground"
+        }`}
+      >
+        {on ? "On" : "Off"}
+      </span>
+    );
+  }
   const stop = (e) => e.stopPropagation();
   return (
     <span className="inline-flex items-center gap-2" onClick={stop} onKeyDown={stop}>
@@ -163,6 +178,17 @@ const LeadToggle = ({ member, pending, onToggle }) => {
     </span>
   );
 };
+
+/** Shown in place of Edit on a row the signed-in Manager may not change. */
+const LockedBadge = ({ label = "Owner" }) => (
+  <span
+    title="Managers can't edit an owner"
+    className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-200 dark:text-amber-300"
+  >
+    <Icon name="Lock" size={10} />
+    {label}
+  </span>
+);
 
 const hexToRgba = (hex, a) => {
   const n = parseInt(hex.replace("#", ""), 16);
@@ -232,6 +258,26 @@ const TeamMembers = () => {
   // Team filter — admins only (an owner has one team). Teams come from the
   // Team list, since CUserProfile list rows carry no teams.
   const admin = isSupAdmin();
+
+  /* Manager role = edit only (2026-12-11): no Add, and no Owner's row.
+     Owners are found through the Role → users link (CUserProfile rows carry
+     no roles). Fails CLOSED: while that check is loading or if it fails,
+     every row is locked — "couldn't check" must never read as "no owners". */
+  const fullRights = canAddTeamMembers();
+  const {
+    data: ownerIds,
+    isError: ownersFailed,
+    refetch: refetchOwners,
+  } = useQuery({
+    queryKey: ["owner-user-ids"],
+    queryFn: fetchOwnerUserIds,
+    enabled: !fullRights,
+    staleTime: 1000 * 60 * 5,
+  });
+  const isOwnerRow = (m) => Boolean(ownerIds && m.assignedUserId && ownerIds.has(m.assignedUserId));
+  const canEditMember = (m) =>
+    fullRights || Boolean(ownerIds && m.assignedUserId && !ownerIds.has(m.assignedUserId));
+
   const { data: teamsData } = useQuery({
     queryKey: ["teams"],
     queryFn: fetchTeam,
@@ -292,8 +338,8 @@ const TeamMembers = () => {
     });
   }, [members, search, filter, teamFilter, teamUserIds]);
 
-  const openAdd = () => setDrawer({ open: true, member: null });
-  const openEdit = (member) => setDrawer({ open: true, member });
+  const openAdd = () => fullRights && setDrawer({ open: true, member: null });
+  const openEdit = (member) => canEditMember(member) && setDrawer({ open: true, member });
   const closeDrawer = () => setDrawer({ open: false, member: null });
 
   /**
@@ -353,7 +399,8 @@ const TeamMembers = () => {
     },
   });
 
-  const handleLeadToggle = (member, next) => toggleLeads.mutate({ member, next });
+  const handleLeadToggle = (member, next) =>
+    canEditMember(member) && toggleLeads.mutate({ member, next });
 
   /** True only for the member whose switch is mid-save. */
   const isToggling = (id) =>
@@ -403,6 +450,7 @@ const TeamMembers = () => {
               </p>
             </div>
           </div>
+          {fullRights && (
           <button
             type="button"
             onClick={openAdd}
@@ -411,7 +459,25 @@ const TeamMembers = () => {
             <Icon name="UserPlus" size={16} />
             Add member
           </button>
+          )}
         </div>
+
+        {!fullRights && ownersFailed && (
+          <div className="mb-5 flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 sm:flex-row sm:items-center sm:justify-between">
+            <span className="inline-flex items-center gap-2">
+              <Icon name="Lock" size={15} />
+              Couldn't check which members are owners, so editing is locked for now.
+            </span>
+            <button
+              type="button"
+              onClick={() => refetchOwners()}
+              className="inline-flex items-center gap-1.5 self-start rounded-lg border border-amber-300 px-3 py-1 text-xs font-semibold hover:bg-amber-100 sm:self-auto"
+            >
+              <Icon name="RefreshCw" size={12} />
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* Stats — double as the status filter. Only when status is known. */}
         {statusKnown && (
@@ -580,8 +646,11 @@ const TeamMembers = () => {
               </span>
               <p className="text-sm font-semibold text-foreground">No team members yet</p>
               <p className="max-w-xs text-xs text-muted-foreground">
-                Add your first member and their CRM login is created straight away.
+                {fullRights
+                  ? "Add your first member and their CRM login is created straight away."
+                  : "Nobody from your team is listed here yet."}
               </p>
+              {fullRights && (
               <button
                 type="button"
                 onClick={openAdd}
@@ -590,6 +659,7 @@ const TeamMembers = () => {
                 <Icon name="UserPlus" size={14} />
                 Add member
               </button>
+              )}
             </div>
           ) : visible.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
@@ -632,6 +702,7 @@ const TeamMembers = () => {
                   <tbody>
                     {visible.map((m) => {
                       const status = memberStatus(m);
+                      const editable = canEditMember(m);
                       return (
                         <tr
                           key={m.id}
@@ -642,8 +713,8 @@ const TeamMembers = () => {
                               openEdit(m);
                             }
                           }}
-                          tabIndex={0}
-                          className={`cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none ${
+                          tabIndex={editable ? 0 : -1}
+                          className={`${editable ? "cursor-pointer" : "cursor-default"} border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none ${
                             status === "deactivated" ? "opacity-60" : ""
                           }`}
                         >
@@ -655,7 +726,10 @@ const TeamMembers = () => {
                                 {initialsOf(m.name)}
                               </span>
                               <div className="min-w-0">
-                                <p className="truncate font-semibold text-foreground">{m.name}</p>
+                                <p className="flex min-w-0 items-center gap-2">
+                                  <span className="truncate font-semibold text-foreground">{m.name}</span>
+                                  {!fullRights && isOwnerRow(m) && <LockedBadge />}
+                                </p>
                                 <p className="truncate text-xs text-muted-foreground">
                                   {m.loginName || "—"}
                                 </p>
@@ -701,12 +775,14 @@ const TeamMembers = () => {
                               member={m}
                               pending={isToggling(m.id)}
                               onToggle={handleLeadToggle}
+                              readOnly={!editable}
                             />
                           </td>
                           <td className="px-4 py-3">
                             <StatusPill status={status} />
                           </td>
                           <td className="px-4 py-3 text-right">
+                            {editable ? (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -719,6 +795,14 @@ const TeamMembers = () => {
                             >
                               <Icon name="Pencil" size={14} />
                             </button>
+                            ) : (
+                              <span
+                                title={isOwnerRow(m) ? "Managers can't edit an owner" : "Locked"}
+                                className="inline-grid h-8 w-8 place-items-center rounded-lg bg-muted text-muted-foreground"
+                              >
+                                <Icon name="Lock" size={14} />
+                              </span>
+                            )}
                           </td>
                         </tr>
                       );
@@ -744,6 +828,7 @@ const TeamMembers = () => {
               <ul className="space-y-3 p-3 md:hidden">
                 {visible.map((m) => {
                   const status = memberStatus(m);
+                  const editable = canEditMember(m);
                   return (
                     <li
                       key={m.id}
@@ -760,6 +845,7 @@ const TeamMembers = () => {
                       <button
                         type="button"
                         onClick={() => openEdit(m)}
+                        disabled={!editable}
                         className="flex w-full items-center gap-3 px-4 py-3 pl-5 text-left transition-colors active:bg-muted/40"
                       >
                         <span
@@ -776,6 +862,11 @@ const TeamMembers = () => {
                           <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                             @{m.loginName || "—"}
                           </span>
+                          {!fullRights && isOwnerRow(m) && (
+                            <span className="mt-1 block">
+                              <LockedBadge />
+                            </span>
+                          )}
                         </span>
                         <span className="shrink-0">
                           <StatusPill status={status} />
@@ -794,6 +885,7 @@ const TeamMembers = () => {
                             member={m}
                             pending={isToggling(m.id)}
                             onToggle={handleLeadToggle}
+                            readOnly={!editable}
                           />
                         </div>
 
@@ -836,6 +928,7 @@ const TeamMembers = () => {
                               <Icon name="Mail" size={16} />
                             </span>
                           )}
+                          {editable ? (
                           <button
                             type="button"
                             onClick={() => openEdit(m)}
@@ -845,6 +938,14 @@ const TeamMembers = () => {
                           >
                             <Icon name="Pencil" size={15} />
                           </button>
+                          ) : (
+                            <span
+                              aria-label="Locked"
+                              className="grid h-9 w-9 place-items-center rounded-xl bg-muted text-muted-foreground"
+                            >
+                              <Icon name="Lock" size={15} />
+                            </span>
+                          )}
                         </div>
                       </div>
                     </li>

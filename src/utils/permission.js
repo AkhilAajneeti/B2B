@@ -331,8 +331,16 @@ export const canSeeStatusHistory = () => {
 // change who may read the team's ranking.
 export const canSeeTeamPerformance = () => isSupAdmin() || isOwner();
 
-/** Team Members page: owner role OR admin type — full rights (2026-12-11). */
-export const canManageTeamMembers = () => isSupAdmin() || isOwner();
+export const isManager = () => getUserRoles().includes('manager');
+
+/**
+ * Team Members page access (2026-12-11):
+ *  - admin type / Owner role: full rights (add, edit, teams).
+ *  - Manager role: EDIT ONLY — no Add, no Teams dropdown, and never an
+ *    Owner's row (the page locks those; the backend should refuse it too).
+ */
+export const canAddTeamMembers = () => isSupAdmin() || isOwner();
+export const canManageTeamMembers = () => canAddTeamMembers() || isManager();
 
 // ---------------------------------------------------------------------------
 // Restricted (masked) users

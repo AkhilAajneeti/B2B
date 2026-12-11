@@ -121,6 +121,45 @@ export const fetchTeamUserIds = async (teamId) => {
 };
 
 /**
+ * User ids holding the "Owner" role — so a Manager's Team Members page can
+ * lock those rows. Role names are hand-typed in EspoCRM, so the match is
+ * trimmed + case-insensitive. Throws on any failure: the caller must treat
+ * "could not check" as "locked", never as "nobody is an owner".
+ */
+export const fetchOwnerUserIds = async () => {
+  const res = await fetch(
+    `${API_BASE_URL}/Role?${new URLSearchParams({ maxSize: "200", select: "id,name" })}`,
+    { headers: headers() },
+  );
+  if (!res.ok) throw await failure(res, "Could not check who is an owner");
+  const roles = ((await res.json())?.list || []).filter(
+    (r) => String(r?.name || "").trim().toLowerCase() === "owner",
+  );
+  const ids = new Set();
+  for (const role of roles) {
+    let total = Infinity;
+    for (let offset = 0, page = 0; offset < total && page < 50; page++) {
+      const params = new URLSearchParams({
+        maxSize: String(PAGE_SIZE),
+        offset: String(offset),
+        select: "id",
+      });
+      const r = await fetch(`${API_BASE_URL}/Role/${role.id}/users?${params}`, {
+        headers: headers(),
+      });
+      if (!r.ok) throw await failure(r, "Could not check who is an owner");
+      const data = await r.json();
+      const rows = data?.list || [];
+      total = typeof data?.total === "number" ? data.total : rows.length;
+      rows.forEach((u) => u?.id && ids.add(u.id));
+      if (!rows.length) break;
+      offset += rows.length;
+    }
+  }
+  return ids;
+};
+
+/**
  * One member, in full — what the edit drawer loads when it opens.
  *
  * Fetched fresh rather than taken from the list row, for two reasons: a list

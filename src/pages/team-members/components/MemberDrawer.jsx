@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import Select from "components/ui/Select";
 import { fetchTeam, fetchTeamUser } from "services/team.service";
-import { getStoredUser, isSupAdmin } from "utils/permission";
+import { getStoredUser, isSupAdmin, canAddTeamMembers } from "utils/permission";
 import { fetchUserProfile } from "services/userProfile.service";
 import Icon from "components/AppIcon";
 import Input from "components/ui/Input";
@@ -130,13 +130,16 @@ const MemberDrawer = ({ isOpen, member, onClose, onSubmit }) => {
     [isOpen],
   );
   const admin = isSupAdmin();
+  // Manager role edits members but never moves them between teams: no Teams
+  // section, no team check, and teamsIds is never sent (2026-12-11).
+  const showTeams = canAddTeamMembers();
   const [teamIds, setTeamIds] = useState([]);
   const [assignedUserId, setAssignedUserId] = useState("");
 
   const { data: teamsData } = useQuery({
     queryKey: ["teams"],
     queryFn: fetchTeam,
-    enabled: Boolean(isOpen),
+    enabled: Boolean(isOpen) && showTeams,
     staleTime: 1000 * 60 * 5,
   });
   const teamOptions = useMemo(() => {
@@ -216,7 +219,7 @@ const MemberDrawer = ({ isOpen, member, onClose, onSubmit }) => {
 
   const deactivating = !isNew && isDeactivating(form, original);
   const teamsChanged =
-    [...teamIds].sort().join(",") !== [...(original.teamsIds || [])].sort().join(",");
+    showTeams && [...teamIds].sort().join(",") !== [...(original.teamsIds || [])].sort().join(",");
   const assigneeChanged =
     SHOW_ASSIGNED_USER && (assignedUserId || "") !== (original.assignedUserId || "");
   const dirty =
@@ -225,7 +228,7 @@ const MemberDrawer = ({ isOpen, member, onClose, onSubmit }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     const found = validateMember(form, { isNew });
-    if (teamIds.length === 0) found.teams = "Select at least one team";
+    if (showTeams && teamIds.length === 0) found.teams = "Select at least one team";
     setErrors(found);
     if (Object.values(found).some(Boolean)) return;
 
@@ -240,7 +243,7 @@ const MemberDrawer = ({ isOpen, member, onClose, onSubmit }) => {
           const base = buildUpdatePayload(form, original) || {};
           const sameTeams =
             [...teamIds].sort().join(",") === [...(original.teamsIds || [])].sort().join(",");
-          if (!sameTeams) base.teamsIds = teamIds;
+          if (showTeams && !sameTeams) base.teamsIds = teamIds;
           if (SHOW_ASSIGNED_USER && (assignedUserId || "") !== (original.assignedUserId || "")) {
             base.assignedUserId = assignedUserId || null;
           }
@@ -497,7 +500,7 @@ const MemberDrawer = ({ isOpen, member, onClose, onSubmit }) => {
               )}
             </section>
 
-            {(isNew || record) && (
+            {showTeams && (isNew || record) && (
               <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
                 <SectionTitle
                   icon="Users"
