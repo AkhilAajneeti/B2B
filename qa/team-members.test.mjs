@@ -251,27 +251,18 @@ describe("the page and service", () => {
     assert.match(permission, /canManageTeamMembers = \(\) => canAddTeamMembers\(\) \|\| isManager\(\)/);
   });
 
-  test("a manager edits only: no Add, no Teams, never an owner's row", () => {
-    const drawer = readFileSync(
-      fileURLToPath(new URL("../src/pages/team-members/components/MemberDrawer.jsx", import.meta.url)),
-      "utf8",
-    );
+  test("a manager only views: no Add, no Edit, no lead switch", () => {
     const page = readFileSync(
       fileURLToPath(new URL("../src/pages/team-members/index.jsx", import.meta.url)),
       "utf8",
     );
-    // Add is gated on full rights, in the handler as well as the buttons.
+    assert.match(page, /const fullRights = canAddTeamMembers\(\)/);
+    assert.match(page, /const canEditMember = \(\) => fullRights/);
     assert.match(page, /const openAdd = \(\) => fullRights &&/);
     assert.match(page, /\{fullRights && \(\s*<button[\s\S]{0,120}onClick=\{openAdd\}/);
-    // Edit + lead switch both go through canEditMember, which fails closed.
     assert.match(page, /const openEdit = \(member\) => canEditMember\(member\) &&/);
     assert.match(page, /canEditMember\(member\) && toggleLeads\.mutate/);
-    assert.match(page, /fullRights \|\| Boolean\(ownerIds && m\.assignedUserId && !ownerIds\.has\(m\.assignedUserId\)\)/);
-    // Drawer: no Teams section, no team check, teamsIds never sent.
-    assert.match(drawer, /const showTeams = canAddTeamMembers\(\)/);
-    assert.match(drawer, /\{showTeams && \(isNew \|\| record\) && \(/);
-    assert.match(drawer, /if \(showTeams && teamIds\.length === 0\)/);
-    assert.match(drawer, /if \(showTeams && !sameTeams\) base\.teamsIds/);
+    assert.match(page, /readOnly=\{!editable\}/);
   });
 
   test("new logins clear the cached user list", () => {

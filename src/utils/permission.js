@@ -336,8 +336,7 @@ export const isManager = () => getUserRoles().includes('manager');
 /**
  * Team Members page access (2026-12-11):
  *  - admin type / Owner role: full rights (add, edit, teams).
- *  - Manager role: EDIT ONLY — no Add, no Teams dropdown, and never an
- *    Owner's row (the page locks those; the backend should refuse it too).
+ *  - Manager role: VIEW ONLY — sees the list; no add, no edit, no lead switch.
  */
 export const canAddTeamMembers = () => isSupAdmin() || isOwner();
 export const canManageTeamMembers = () => canAddTeamMembers() || isManager();

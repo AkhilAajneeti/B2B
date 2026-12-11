@@ -6,7 +6,6 @@ import Select from "components/ui/Select";
 import {
   fetchUserProfiles,
   fetchTeamUserIds,
-  fetchOwnerUserIds,
   createUserProfile,
   updateUserProfile,
 } from "services/userProfile.service";
@@ -21,7 +20,7 @@ import { isSupAdmin, canAddTeamMembers } from "utils/permission";
  * Backed by EspoCRM's `CUserProfile`. Every save here changes a real login:
  * the backend creates the account on add, and syncs name, email, password and
  * access on edit. Owners and admin-type users have full rights; Managers can
- * only EDIT, never add, and never an Owner's row (route + sidebar share
+ * only VIEW the list — no add, no edit (route + sidebar share
  * `canManageTeamMembers`), and EspoCRM
  * scopes the list to the owner's own team.
  *
@@ -179,17 +178,6 @@ const LeadToggle = ({ member, pending, onToggle, readOnly = false }) => {
   );
 };
 
-/** Shown in place of Edit on a row the signed-in Manager may not change. */
-const LockedBadge = ({ label = "Owner" }) => (
-  <span
-    title="Managers can't edit an owner"
-    className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-200 dark:text-amber-300"
-  >
-    <Icon name="Lock" size={10} />
-    {label}
-  </span>
-);
-
 const hexToRgba = (hex, a) => {
   const n = parseInt(hex.replace("#", ""), 16);
   // eslint-disable-next-line no-bitwise
@@ -259,24 +247,10 @@ const TeamMembers = () => {
   // Team list, since CUserProfile list rows carry no teams.
   const admin = isSupAdmin();
 
-  /* Manager role = edit only (2026-12-11): no Add, and no Owner's row.
-     Owners are found through the Role → users link (CUserProfile rows carry
-     no roles). Fails CLOSED: while that check is loading or if it fails,
-     every row is locked — "couldn't check" must never read as "no owners". */
+  /* Manager role = VIEW ONLY (2026-12-11): sees the team list, but no Add,
+     no Edit and no lead switch. Admin type / Owner role keep full rights. */
   const fullRights = canAddTeamMembers();
-  const {
-    data: ownerIds,
-    isError: ownersFailed,
-    refetch: refetchOwners,
-  } = useQuery({
-    queryKey: ["owner-user-ids"],
-    queryFn: fetchOwnerUserIds,
-    enabled: !fullRights,
-    staleTime: 1000 * 60 * 5,
-  });
-  const isOwnerRow = (m) => Boolean(ownerIds && m.assignedUserId && ownerIds.has(m.assignedUserId));
-  const canEditMember = (m) =>
-    fullRights || Boolean(ownerIds && m.assignedUserId && !ownerIds.has(m.assignedUserId));
+  const canEditMember = () => fullRights;
 
   const { data: teamsData } = useQuery({
     queryKey: ["teams"],
@@ -446,7 +420,9 @@ const TeamMembers = () => {
             <div className="min-w-0">
               <h1 className="heading-gradient text-2xl font-bold lg:text-3xl">Team Members</h1>
               <p className="mt-1 text-muted-foreground">
-                Add your team's CRM logins, reset passwords, and pause or deactivate access.
+                {fullRights
+                  ? "Add your team's CRM logins, reset passwords, and pause or deactivate access."
+                  : "Your team's CRM logins and their current access."}
               </p>
             </div>
           </div>
@@ -462,22 +438,6 @@ const TeamMembers = () => {
           )}
         </div>
 
-        {!fullRights && ownersFailed && (
-          <div className="mb-5 flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 sm:flex-row sm:items-center sm:justify-between">
-            <span className="inline-flex items-center gap-2">
-              <Icon name="Lock" size={15} />
-              Couldn't check which members are owners, so editing is locked for now.
-            </span>
-            <button
-              type="button"
-              onClick={() => refetchOwners()}
-              className="inline-flex items-center gap-1.5 self-start rounded-lg border border-amber-300 px-3 py-1 text-xs font-semibold hover:bg-amber-100 sm:self-auto"
-            >
-              <Icon name="RefreshCw" size={12} />
-              Retry
-            </button>
-          </div>
-        )}
 
         {/* Stats — double as the status filter. Only when status is known. */}
         {statusKnown && (
@@ -726,10 +686,7 @@ const TeamMembers = () => {
                                 {initialsOf(m.name)}
                               </span>
                               <div className="min-w-0">
-                                <p className="flex min-w-0 items-center gap-2">
-                                  <span className="truncate font-semibold text-foreground">{m.name}</span>
-                                  {!fullRights && isOwnerRow(m) && <LockedBadge />}
-                                </p>
+                                <p className="truncate font-semibold text-foreground">{m.name}</p>
                                 <p className="truncate text-xs text-muted-foreground">
                                   {m.loginName || "—"}
                                 </p>
@@ -795,14 +752,7 @@ const TeamMembers = () => {
                             >
                               <Icon name="Pencil" size={14} />
                             </button>
-                            ) : (
-                              <span
-                                title={isOwnerRow(m) ? "Managers can't edit an owner" : "Locked"}
-                                className="inline-grid h-8 w-8 place-items-center rounded-lg bg-muted text-muted-foreground"
-                              >
-                                <Icon name="Lock" size={14} />
-                              </span>
-                            )}
+                            ) : null}
                           </td>
                         </tr>
                       );
@@ -862,11 +812,6 @@ const TeamMembers = () => {
                           <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                             @{m.loginName || "—"}
                           </span>
-                          {!fullRights && isOwnerRow(m) && (
-                            <span className="mt-1 block">
-                              <LockedBadge />
-                            </span>
-                          )}
                         </span>
                         <span className="shrink-0">
                           <StatusPill status={status} />
@@ -938,14 +883,7 @@ const TeamMembers = () => {
                           >
                             <Icon name="Pencil" size={15} />
                           </button>
-                          ) : (
-                            <span
-                              aria-label="Locked"
-                              className="grid h-9 w-9 place-items-center rounded-xl bg-muted text-muted-foreground"
-                            >
-                              <Icon name="Lock" size={15} />
-                            </span>
-                          )}
+                          ) : null}
                         </div>
                       </div>
                     </li>
