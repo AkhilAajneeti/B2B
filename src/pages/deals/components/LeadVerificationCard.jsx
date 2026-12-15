@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import Icon from "components/AppIcon";
 import toast from "react-hot-toast";
-import { canReadField, canEditField, isLeadVerifierOnly, isTeleCaller } from "utils/permission";
+import { canReadField, canEditField, isLeadVerifierOnly, isTeleCaller, isSupAdmin } from "utils/permission";
 
 /**
  * Lead Verification card.
@@ -60,9 +60,10 @@ const LeadVerificationCard = ({
     setEditing(false);
   }, [lead?.id]);
 
-  // Only the TeleCaller role sees this card (2026-12-15). Other roles still
-  // SEND leads for verification from Mass Update; they just don't see it here.
-  if (!isTeleCaller()) return null;
+  // Only the TeleCaller role and admin-by-type see this card (2026-12-15).
+  // Other roles still SEND leads for verification from Mass Update; they just
+  // don't see it here.
+  if (!isTeleCaller() && !isSupAdmin()) return null;
   if (!lead?.id || !(canSeeSent || canSeeStatus || canSeeComment)) return null;
 
   const pick = (k) => (k in saved ? saved[k] : lead[k]);

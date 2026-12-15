@@ -11,7 +11,7 @@ test("lead verification follows EspoCRM field-level ACL, no hard-coded roles", (
   assert.match(card, /verifier \|\| \(canEditLead && canEditField\("Lead", VSTATUS\)\)/);
   assert.match(card, /verifier \|\| \(canEditLead && canEditField\("Lead", COMMENT\)\)/);
   assert.match(card, /!\(canSeeSent \|\| canSeeStatus \|\| canSeeComment\)\) return null/);
-  assert.doesNotMatch(card, /isOwner|isManager|isSupAdmin|rolesNames/);
+  assert.doesNotMatch(card, /isOwner|isManager|rolesNames/); // visibility: TeleCaller + admin type only (see below)
 });
 
 test("only permitted, changed fields are sent", () => {
@@ -36,9 +36,9 @@ test("the card never edits cLeadVerification; the verifier writes cLeadVerificat
   assert.doesNotMatch(card, /payload\[SENT\]/);
 });
 
-test("the card is shown to the TeleCaller role only", () => {
-  assert.match(card, /if \(!isTeleCaller\(\)\) return null;/);
+test("the card is shown to the TeleCaller role and admin type only", () => {
+  assert.match(card, /if \(!isTeleCaller\(\) && !isSupAdmin\(\)\) return null;/);
   // the gate sits after every hook, so hook order never changes
-  const gate = card.indexOf("if (!isTeleCaller()) return null;");
+  const gate = card.indexOf("if (!isTeleCaller() && !isSupAdmin()) return null;");
   assert.ok(card.lastIndexOf("useEffect(") < gate && card.lastIndexOf("useState(") < gate);
 });
