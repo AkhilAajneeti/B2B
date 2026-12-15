@@ -7,6 +7,7 @@ import {
   isSupAdmin,
   isMaskedUser,
   canManageTeamMembers,
+  canOpenPage,
   canSeeTeamPerformance,
 } from "../../utils/permission";
 import Diya from "../festive/Diya";
@@ -554,6 +555,8 @@ const Sidebar = ({ isOpen = false, onClose }) => {
                   }
                   // `hideWhenMasked` — hidden from restricted accounts.
                   if (item.hideWhenMasked && isMaskedUser()) return false;
+                  // Role page allow-list (TeleCaller) — same check as the route guard.
+                  if (!canOpenPage(item.path)) return false;
                   return true;
                 })
                 .map((item, i, visible) => {

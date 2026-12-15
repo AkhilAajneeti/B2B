@@ -1,0 +1,120 @@
+/**
+ * Role page allow-list — TeleCaller sees only Dashboard, Leads, Settings, Help
+ * (plus Profile from the header). Drives the real permission module.
+ */
+import { test, describe } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const map = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (map.has(k) ? map.get(k) : null),
+  setItem: (k, v) => map.set(k, String(v)),
+  removeItem: (k) => map.delete(k),
+  clear: () => map.clear(),
+};
+globalThis.window = { localStorage: globalThis.localStorage };
+
+const SRC = new URL("../src", import.meta.url).href;
+const { canOpenPage, isTeleCaller } = await import(`${SRC}/utils/permission.js`);
+
+const signIn = (user) => {
+  map.clear();
+  localStorage.setItem("login_object", JSON.stringify({ id: "u1", username: "u", ...user }));
+};
+
+const ALLOWED = ["/", "/dashboard", "/leads", "/leads/abc123", "/settings", "/help", "/profile", "/leads?x=1", "/leads/"];
+const BLOCKED = ["/inactive-leads", "/campaigns", "/pipeline", "/sitevisite", "/tasks", "/tasks/9", "/activities",
+  "/reports", "/team-performance", "/team-members", "/import", "/emails", "/meeting", "/leadsx", "/helpdesk"];
+
+test("TeleCaller: only Dashboard, Leads, Settings, Help (+ Profile)", () => {
+  for (const name of ["TeleCaller", "Tele Caller", "tele-caller", " telecaller "]) {
+    signIn({ type: "regular", rolesNames: { r1: name } });
+    assert.equal(isTeleCaller(), true, name);
+    for (const p of ALLOWED) assert.equal(canOpenPage(p), true, `${name} ${p}`);
+    for (const p of BLOCKED) assert.equal(canOpenPage(p), false, `${name} ${p}`);
+  }
+});
+
+test("other roles are not restricted", () => {
+  signIn({ type: "regular", rolesNames: { r1: "Calling" } });
+  for (const p of BLOCKED) assert.equal(canOpenPage(p), true, p);
+});
+
+test("a TeleCaller who is also Owner / Manager / admin keeps the full menu", () => {
+  for (const u of [
+    { type: "regular", rolesNames: { a: "TeleCaller", b: "Owner" } },
+    { type: "regular", rolesNames: { a: "TeleCaller", b: "Manager" } },
+    { type: "admin", rolesNames: { a: "TeleCaller" } },
+  ]) {
+    signIn(u);
+    assert.equal(canOpenPage("/reports"), true, JSON.stringify(u));
+  }
+});
+
+test("sidebar and route guard share canOpenPage", () => {
+  const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+  assert.match(read("../src/components/ui/Sidebar.jsx"), /if \(!canOpenPage\(item\.path\)\) return false;/);
+  assert.match(read("../src/routes/ProtectedRoute.jsx"), /if \(!canOpenPage\(pathname\)\) \{\s*return <Navigate to="\/" replace \/>;/);
+});
+
+test("no dead-end links into pages a TeleCaller cannot open", () => {
+  const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+  const alert = read("../src/pages/dashboard/components/DashboardSummaryAlert.jsx");
+  assert.equal((alert.match(/!masked && canOpenPage\("\/pipeline"\) && \(/g) || []).length, 2);
+  const drawer = read("../src/pages/deals/components/DealDrawer.jsx");
+  assert.match(drawer, /canOpenPage\("\/tasks"\) &&\s*navigate\("\/tasks"/);
+  assert.match(drawer, /canOpenPage\("\/meeting"\) &&\s*navigate\("\/meeting"/);
+});
+
+describe("TeleCaller on leads: only the verification fields", async () => {
+  const { canEditRecord, canDeleteRecord, canSaveLeadFields } = await import(`${SRC}/utils/permission.js`);
+  const setAcl = () => localStorage.setItem("acl", JSON.stringify({ table: { Lead: { read: "all", edit: "all", delete: "all", create: "yes" }, Task: { read: "all", edit: "all" } } }));
+  const rec = { id: "L1", assignedUserId: "u1", createdById: "u1", teamsIds: [] };
+
+  test("TeleCaller: lead edit/delete closed, verification pair open", () => {
+    signIn({ type: "regular", rolesNames: { r: "TeleCaller" } }); setAcl();
+    assert.equal(canEditRecord("Lead", rec), false);
+    assert.equal(canDeleteRecord("Lead", rec), false);
+    assert.equal(canSaveLeadFields(rec, { cVerificationStatus: "New" }), true);
+    assert.equal(canSaveLeadFields(rec, { cVerificationStatus: "New", cLeadVerificationComment: "ok" }), true);
+    for (const bad of [{ status: "Dead" }, { cVerificationStatus: "New", status: "Dead" }, { cLeadVerification: true }, { description: "x" }, {}]) {
+      assert.equal(canSaveLeadFields(rec, bad), false, JSON.stringify(bad));
+    }
+    // other entities unaffected
+    assert.equal(canEditRecord("Task", rec), true);
+  });
+
+  test("other roles: lead rules unchanged", () => {
+    signIn({ type: "regular", rolesNames: { r: "Calling" } }); setAcl();
+    assert.equal(canEditRecord("Lead", rec), true);
+    assert.equal(canSaveLeadFields(rec, { status: "Dead", description: "x" }), true);
+    signIn({ type: "regular", rolesNames: { a: "TeleCaller", b: "Manager" } }); setAcl();
+    assert.equal(canSaveLeadFields(rec, { status: "Dead" }), true);
+  });
+
+  test("wired: save gate, mass update hidden, no sending", () => {
+    const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+    assert.match(read("../src/pages/deals/index.jsx"), /!canSaveLeadFields\(getPermissionRecord\(record\), payload\)/);
+    assert.match(read("../src/pages/deals/components/DealsFilters.jsx"), /isLeadVerifierOnly\(\)\s*\? \[\]\s*: \[\{ value: "mass-update"/);
+  });
+});
+
+describe("TeleCaller cannot create leads", async () => {
+  const { canCreate } = await import(`${SRC}/utils/permission.js`);
+  const acl = () => localStorage.setItem("acl", JSON.stringify({ table: { Lead: { create: "yes" }, Task: { create: "yes" } } }));
+  test("canCreate('Lead') is false only for a TeleCaller", () => {
+    signIn({ type: "regular", rolesNames: { r: "TeleCaller" } }); acl();
+    assert.equal(canCreate("Lead"), false);
+    assert.equal(canCreate("Task"), true);
+    signIn({ type: "regular", rolesNames: { r: "Calling" } }); acl();
+    assert.equal(canCreate("Lead"), true);
+  });
+  test("New Lead button and both handlers are gated", () => {
+    const page = readFileSync(fileURLToPath(new URL("../src/pages/deals/index.jsx", import.meta.url)), "utf8");
+    assert.match(page, /\{!isLeadVerifierOnly\(\) && \(\s*<Button\s*onClick=\{handleAddLeads\}/);
+    assert.match(page, /const handleAddLeads = \(\) => \{\s*if \(isLeadVerifierOnly\(\)\) return;/);
+    assert.match(page, /if \(isLeadVerifierOnly\(\)\) throw new Error\("You do not have permission to create leads"\);\s*await createLeadMutation/);
+  });
+});

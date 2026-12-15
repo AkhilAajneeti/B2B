@@ -50,6 +50,8 @@ import {
   canCreate,
   canEditRecord,
   canDeleteRecord,
+  canSaveLeadFields,
+  isLeadVerifierOnly,
   canExportLeads,
   getStoredUser,
   isMaskedUser,
@@ -643,6 +645,7 @@ const DealsPage = () => {
   };
 
   const handleAddLeads = () => {
+    if (isLeadVerifierOnly()) return; // TeleCaller: no new leads
     setSelectedDeal(null);
     setMode("add");
     setIsDrawerOpen(true);
@@ -675,6 +678,7 @@ const DealsPage = () => {
     // Rejecting is deliberate: the drawer catches it and leaves the form open
     // with the entered data intact. The toast comes from the mutation's
     // onError, so there is nothing to handle here.
+    if (isLeadVerifierOnly()) throw new Error("You do not have permission to create leads");
     await createLeadMutation.mutateAsync(payload);
   };
 
@@ -683,7 +687,9 @@ const DealsPage = () => {
       ? selectedDeal
       : leads.find((lead) => lead.id === id);
 
-    if (record && !canEditRecord("Lead", getPermissionRecord(record))) {
+    // canSaveLeadFields = record edit right, or (TeleCaller) a payload made
+    // only of the verification fields.
+    if (record && !canSaveLeadFields(getPermissionRecord(record), payload)) {
       toast.error("You do not have permission to edit this lead");
       return;
     }
@@ -1340,6 +1346,8 @@ const DealsPage = () => {
                   </Button>
                 )}
 
+                {/* TeleCaller verifies leads; they never create one. */}
+                {!isLeadVerifierOnly() && (
                 <Button
                   onClick={handleAddLeads}
                   className="linearbg-1 text-white hover:text-white"
@@ -1347,6 +1355,7 @@ const DealsPage = () => {
                   <Icon name="Plus" size={16} className="mr-2" />
                   New Lead
                 </Button>
+                )}
               </div>
             </div>
 

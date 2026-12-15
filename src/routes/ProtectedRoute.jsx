@@ -1,5 +1,5 @@
-import { Navigate } from "react-router-dom";
-import { isMaskedUser } from "utils/permission";
+import { Navigate, useLocation } from "react-router-dom";
+import { isMaskedUser, canOpenPage } from "utils/permission";
 
 // Token truthiness alone is too weak — a tampered `auth_token = "x"`
 // would let the route render, then every downstream service call 401s
@@ -32,8 +32,15 @@ const isSessionValid = () => {
 // presentation, and a restricted section needs the URL closed as well, not
 // just the button.
 const ProtectedRoute = ({ children, blockMasked = false, allow }) => {
+  const { pathname } = useLocation();
   if (!isSessionValid()) {
     return <Navigate to="/login" replace />;
+  }
+  // Role-based page allow-list (TeleCaller → Dashboard, Leads, Settings,
+  // Help). Same predicate as the sidebar. "/" is always on the list, so the
+  // redirect cannot loop.
+  if (!canOpenPage(pathname)) {
+    return <Navigate to="/" replace />;
   }
   if (blockMasked && isMaskedUser()) {
     return <Navigate to="/" replace />;

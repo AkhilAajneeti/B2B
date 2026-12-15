@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import Icon from "../../../components/AppIcon";
 import { useUrgentLeads } from "../../../hooks/useUrgentLeads";
-import { isMaskedUser } from "utils/permission";
+import { isMaskedUser, canOpenPage } from "utils/permission";
 
 // Format a Date as `HH:MM` in the user's locale (24h with leading zeros).
 const formatClock = (date) =>
@@ -584,7 +584,7 @@ const DashboardSummaryAlert = () => {
                 Routes.jsx, so leaving the button would send them to a guard
                 that bounces them back to the dashboard — a dead end that reads
                 as a broken button rather than as a withheld section. */}
-            {!masked && (
+            {!masked && canOpenPage("/pipeline") && (
             <button
               type="button"
               onClick={() => navigate("/pipeline")}
@@ -605,7 +605,7 @@ const DashboardSummaryAlert = () => {
         <div className="absolute top-3 right-3 flex items-center gap-2">
           {/* Desktop View pipeline pill — hidden for restricted accounts for
               the same reason as the mobile button above. */}
-          {!masked && (
+          {!masked && canOpenPage("/pipeline") && (
           <button
             type="button"
             onClick={() => navigate("/pipeline")}

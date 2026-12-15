@@ -10,7 +10,7 @@ import { useProjectOptions } from "hooks/useProjects";
 import { todayLocal } from "../../../utils/dateFilter";
 // canExportLeads gates the "Export Selected" bulk entry
 // below. Kept imported on purpose, so restoring that entry is one uncomment.
-import { isSupAdmin, isMaskedUser, canSeeStatusHistory, canExportLeads } from "utils/permission";
+import { isSupAdmin, isMaskedUser, canSeeStatusHistory, canExportLeads, isLeadVerifierOnly } from "utils/permission";
 
 // Full status list — the default the Leads page uses (it passes no override, so
 // its behaviour is unchanged). Other pages (e.g. Inactive Leads) pass a narrowed
@@ -139,7 +139,10 @@ const DealsFilters = ({
   // (owners/managers don't qualify). Builds the list conditionally so
   // non-admins never see the Delete button at all.
   const bulkActions = [
-    { value: "mass-update", label: "Mass Update", icon: "GitBranch" },
+    // TeleCaller edits nothing in bulk (only the verification card).
+    ...(isLeadVerifierOnly()
+      ? []
+      : [{ value: "mass-update", label: "Mass Update", icon: "GitBranch" }]),
     // EXPORT SELECTED — restored 2026-11-25, by request.
     //
     // Identical to Export All apart from WHICH ids it sends: both POST to

@@ -35,7 +35,9 @@ export const canEntity = (entity, action = "read") => {
 };
 
 export const canRead = (entity) => canEntity(entity, "read");
-export const canCreate = (entity) => canEntity(entity, "create");
+// TeleCaller never creates leads (2026-12-15). Every other role: ACL as before.
+export const canCreate = (entity) =>
+  entity === "Lead" && isLeadVerifierOnly() ? false : canEntity(entity, "create");
 export const canEdit = (entity) => canEntity(entity, "edit");
 export const canDelete = (entity) => canEntity(entity, "delete");
 
@@ -173,11 +175,18 @@ export const canEntityRecord = (entity, action, record) => {
   return isAllowedValue(access);
 };
 
+// A TeleCaller never edits or deletes a lead through the normal paths — the
+// only lead change open to them is the verification pair, which goes through
+// canSaveLeadFields below. Every other role is untouched.
 export const canEditRecord = (entity, record) =>
-  canEntityRecord(entity, "edit", record);
+  entity === "Lead" && isLeadVerifierOnly()
+    ? false
+    : canEntityRecord(entity, "edit", record);
 
 export const canDeleteRecord = (entity, record) =>
-  canEntityRecord(entity, "delete", record);
+  entity === "Lead" && isLeadVerifierOnly()
+    ? false
+    : canEntityRecord(entity, "delete", record);
 
 export const canGlobal = (permissionKey) => {
   const acl = getStoredAcl();
@@ -332,6 +341,50 @@ export const canSeeStatusHistory = () => {
 export const canSeeTeamPerformance = () => isSupAdmin() || isOwner();
 
 export const isManager = () => getUserRoles().includes('manager');
+
+/**
+ * TeleCaller role (2026-12-14): sees ONLY Dashboard, Leads, Settings and Help.
+ * The sidebar and the route guard both read `canOpenPage`, so the button and
+ * the URL cannot disagree. Profile stays open (header menu, own password).
+ *
+ * Role names are hand-typed in EspoCRM — "TeleCaller", "Tele Caller",
+ * "tele-caller" all match. Anyone who is ALSO admin / Owner / Manager keeps
+ * their full menu: the restriction is for callers only.
+ */
+const TELECALLER_PAGES = ['/', '/dashboard', '/leads', '/settings', '/help', '/profile'];
+
+export const isTeleCaller = () =>
+  getUserRoles().some((r) => r.replace(/[\s_-]/g, '') === 'telecaller');
+
+export const isPageRestrictedUser = () => isTeleCaller() && !isElevated();
+
+/**
+ * TeleCaller on Leads (2026-12-14): may update ONLY the verifier's own
+ * fields — never `status` or anything else, so the caller's status and the
+ * verifier's finding stay side by side. Not `cLeadVerification` either:
+ * sending leads to verification is not theirs to do.
+ */
+export const LEAD_VERIFIER_FIELDS = ['cVerificationStatus', 'cLeadVerificationComment'];
+
+export const isLeadVerifierOnly = () => isPageRestrictedUser();
+
+/** The one gate a lead PUT must pass: record edit right, or — for a
+ *  TeleCaller — a payload made only of the verifier fields. */
+export const canSaveLeadFields = (record, payload = {}) => {
+  if (isLeadVerifierOnly()) {
+    const keys = Object.keys(payload || {});
+    return keys.length > 0 && keys.every((k) => LEAD_VERIFIER_FIELDS.includes(k));
+  }
+  return canEntityRecord('Lead', 'edit', record);
+};
+
+export const canOpenPage = (path = '/') => {
+  if (!isPageRestrictedUser()) return true;
+  const clean = String(path).split(/[?#]/)[0].replace(/\/+$/, '') || '/';
+  return TELECALLER_PAGES.some(
+    (p) => clean === p || (p !== '/' && clean.startsWith(p + '/')),
+  );
+};
 
 /**
  * Team Members page access (2026-12-11):
