@@ -5,7 +5,7 @@ import Button from "../../../components/ui/Button";
 import { Checkbox } from "../../../components/ui/Checkbox";
 import Tooltip from "../../../components/ui/Tooltip";
 import QuickEditSheet from "./QuickEditSheet";
-import { isMaskedUser, canSeeStatusHistory, isLeadVerifierOnly } from "utils/permission";
+import { isMaskedUser, canSeeStatusHistory, isLeadVerifierOnly, isAajneetiUser } from "utils/permission";
 import { toDialNumber, toWhatsappNumber } from "utils/phone";
 
 const DealsTable = ({
@@ -430,6 +430,30 @@ const DealsTable = ({
   // slot, so the column count above is unchanged — by the verifier's status
   // (cLeadVerificationStatus), as a coloured pill like the Status column.
   const verifierView = isLeadVerifierOnly();
+  // aajneeti account (2026-12-15): no Actions column — the verification status
+  // takes that slot instead (count unchanged). Assigned User stays for them.
+  const aajView = isAajneetiUser();
+
+  /** The verifier's status as a pill, coloured like the Status column. */
+  const VerificationPill = ({ value, small = false }) =>
+    value ? (
+      <span
+        className={`inline-flex items-center rounded-full font-medium whitespace-nowrap ${
+          small ? "px-2 py-0.5 text-xs" : "px-2.5 py-1 text-sm"
+        } ${getStageColor(value)}`}
+      >
+        {value}
+      </span>
+    ) : (
+      <span
+        className={`inline-flex items-center gap-1.5 rounded-full font-medium whitespace-nowrap bg-slate-100 text-slate-500 border border-slate-200 ${
+          small ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs"
+        }`}
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+        Not verified
+      </span>
+    );
   const COLUMN_COUNT = DATA_COLUMNS + 2; // + checkbox + actions
 
   const SkeletonRow = () => (
@@ -505,11 +529,19 @@ const DealsTable = ({
                   {verifierView ? "Verification Status" : "Assigned User"}
                 </span>
               </th>
+              {aajView ? (
+                <th className="text-left px-4 py-3">
+                  <span className="text-sm font-medium text-foreground whitespace-nowrap">
+                    Verification Status
+                  </span>
+                </th>
+              ) : (
               <th className="w-24 px-4 py-3">
                 <span className="text-sm font-medium text-foreground">
                   Actions
                 </span>
               </th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -673,20 +705,7 @@ const DealsTable = ({
                       in this slot instead. */}
                   <td className="px-4 py-4">
                     {verifierView ? (
-                      deal?.cLeadVerificationStatus ? (
-                        <span
-                          className={`inline-flex items-center px-2.5 py-1 font-medium rounded-full text-sm whitespace-nowrap ${getStageColor(
-                            deal.cLeadVerificationStatus,
-                          )}`}
-                        >
-                          {deal.cLeadVerificationStatus}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200 whitespace-nowrap">
-                          <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                          Not verified
-                        </span>
-                      )
+                      <VerificationPill value={deal?.cLeadVerificationStatus} />
                     ) : deal?.assignedUserName ? (
                       <div className="inline-flex items-center gap-2 pl-1 pr-2.5 py-0.5 rounded-full bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-colors max-w-full">
                         <span
@@ -706,6 +725,11 @@ const DealsTable = ({
                     )}
                   </td>
 
+                  {aajView ? (
+                  <td className="px-4 py-4">
+                    <VerificationPill value={deal?.cLeadVerificationStatus} />
+                  </td>
+                  ) : (
                   <td className="px-4 py-4" onClick={(e) => e.stopPropagation()}>
                     <div
                       className={`flex items-center space-x-1 transition-opacity ${
@@ -775,6 +799,7 @@ const DealsTable = ({
                       )}
                     </div>
                   </td>
+                  )}
                 </motion.tr>
                 ))}
               </AnimatePresence>
@@ -880,16 +905,10 @@ const DealsTable = ({
                           of the same row, so leaving this gated would hide it
                           from anyone on a phone while the table showed it. */}
                       {/* TeleCaller: the verification status instead. */}
-                      {verifierView && (
+                      {(verifierView || aajView) && (
                         <div className="flex items-center gap-1.5 text-xs">
                           <Icon name="BadgeCheck" size={12} className="text-muted-foreground" />
-                          {deal?.cLeadVerificationStatus ? (
-                            <span className={`px-2 py-0.5 rounded-full font-medium ${getStageColor(deal.cLeadVerificationStatus)}`}>
-                              {deal.cLeadVerificationStatus}
-                            </span>
-                          ) : (
-                            <span className="text-muted-foreground">Not verified</span>
-                          )}
+                          <VerificationPill value={deal?.cLeadVerificationStatus} small />
                         </div>
                       )}
                       {!verifierView && deal?.assignedUserName && (
@@ -933,7 +952,8 @@ const DealsTable = ({
                           post-call update (status / note / follow-up) without
                           leaving the list. Only shown when the page wires an
                           onQuickUpdate handler. */}
-                      {onQuickUpdate && canEdit(deal) && (
+                      {/* Not for aajneeti — no row actions for them. */}
+                      {onQuickUpdate && canEdit(deal) && !aajView && (
                         <Button
                           variant="ghost"
                           size="icon"

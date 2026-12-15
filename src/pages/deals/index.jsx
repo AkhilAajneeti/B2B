@@ -53,6 +53,7 @@ import {
   canSaveLeadFields,
   isLeadVerifierOnly,
   canSendToVerification,
+  canAddLeads,
   canExportLeads,
   getStoredUser,
   isMaskedUser,
@@ -646,7 +647,7 @@ const DealsPage = () => {
   };
 
   const handleAddLeads = () => {
-    if (isLeadVerifierOnly()) return; // TeleCaller: no new leads
+    if (!canAddLeads()) return; // TeleCaller / aajneeti: no new leads
     setSelectedDeal(null);
     setMode("add");
     setIsDrawerOpen(true);
@@ -679,7 +680,7 @@ const DealsPage = () => {
     // Rejecting is deliberate: the drawer catches it and leaves the form open
     // with the entered data intact. The toast comes from the mutation's
     // onError, so there is nothing to handle here.
-    if (isLeadVerifierOnly()) throw new Error("You do not have permission to create leads");
+    if (!canAddLeads()) throw new Error("You do not have permission to create leads");
     await createLeadMutation.mutateAsync(payload);
   };
 
@@ -1369,8 +1370,9 @@ const DealsPage = () => {
                   </Button>
                 )}
 
-                {/* TeleCaller verifies leads; they never create one. */}
-                {!isLeadVerifierOnly() && (
+                {/* No New Lead for a TeleCaller (they verify leads) or the
+                    aajneeti account. */}
+                {canAddLeads() && (
                 <Button
                   onClick={handleAddLeads}
                   className="linearbg-1 text-white hover:text-white"

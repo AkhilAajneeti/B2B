@@ -64,8 +64,9 @@ test("TeleCaller's leads table shows Verification Status in place of Assigned Us
   const table = readFileSync(fileURLToPath(new URL("../src/pages/deals/components/DealsTable.jsx", import.meta.url)), "utf8");
   assert.match(table, /const verifierView = isLeadVerifierOnly\(\);/);
   assert.match(table, /\{verifierView \? "Verification Status" : "Assigned User"\}/);
-  assert.match(table, /verifierView \? \(\s*deal\?\.cLeadVerificationStatus \? \(/);
-  assert.match(table, /getStageColor\(\s*deal\.cLeadVerificationStatus,?\s*\)/);
+  assert.match(table, /verifierView \? \(\s*<VerificationPill value=\{deal\?\.cLeadVerificationStatus\} \/>/);
+  // the pill is coloured with the Status column's palette
+  assert.match(table, /const VerificationPill = [\s\S]{0,300}getStageColor\(value\)/);
   // same slot, so the column count is unchanged
   assert.match(table, /const DATA_COLUMNS = masked \? 6 : 7;/);
 });
@@ -76,4 +77,20 @@ test("TeleCaller's lead drawer has no Assigned User tab", () => {
 
 test("TeleCaller's lead drawer header has no assigned-user pill", () => {
   assert.match(drawer, /\{deal\?\.assignedUserName && !isLeadVerifierOnly\(\) && \(/);
+});
+
+test("aajneeti has no full-form Edit button in the lead drawer", () => {
+  assert.match(drawer, /\{mode == "view" && canEditDeal\(deal\) && !isAajneetiUser\(\) && \(/);
+});
+
+test("aajneeti's leads table: Verification Status in place of Actions", () => {
+  const table = readFileSync(fileURLToPath(new URL("../src/pages/deals/components/DealsTable.jsx", import.meta.url)), "utf8");
+  assert.match(table, /const aajView = isAajneetiUser\(\);/);
+  assert.match(table, /\{aajView \? \(\s*<th[\s\S]{0,200}Verification Status/);
+  assert.match(table, /\{aajView \? \(\s*<td className="px-4 py-4">\s*<VerificationPill value=\{deal\?\.cLeadVerificationStatus\} \/>/);
+  assert.match(table, /onQuickUpdate && canEdit\(deal\) && !aajView/);
+  // masked list requests must carry the field, or the column is always empty
+  const svc = readFileSync(fileURLToPath(new URL("../src/services/leads.service.js", import.meta.url)), "utf8");
+  const sel = svc.match(/const MASKED_LEAD_SELECT = \[([\s\S]*?)\]\.join/)[1];
+  assert.match(sel, /"cLeadVerificationStatus"/);
 });

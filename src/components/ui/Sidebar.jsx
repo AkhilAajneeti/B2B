@@ -9,6 +9,7 @@ import {
   canManageTeamMembers,
   canOpenPage,
   canSeeVerifiedLeads,
+  canSeeTasks,
   canSeeTeamPerformance,
 } from "../../utils/permission";
 import Diya from "../festive/Diya";
@@ -325,8 +326,9 @@ const Sidebar = ({ isOpen = false, onClose }) => {
       label: "Task",
       path: "/tasks",
       icon: "ListChecks",
-      // Internal-team surface — see Pipeline above. Route guarded to match.
-      hideWhenMasked: true,
+      // Internal-team surface — see Pipeline above — but open to the aajneeti
+      // account (canSeeTasks). Same predicate as the route.
+      canSee: canSeeTasks,
     },
     // {
     //   label: "Training",

@@ -12,7 +12,7 @@ import { useUsers } from "hooks/useUsers";
 import { useLeadStream } from "hooks/useLeadStream";
 import { useLeadActivity, useLeadTask } from "hooks/useLeadActivity";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { canEditRecord, canCreate, canOpenPage, isLeadVerifierOnly, getStoredUser, formatUserDisplayName, isAdminOrManager } from "utils/permission";
+import { canEditRecord, canCreate, canOpenPage, canSeeTasks, isLeadVerifierOnly, isAajneetiUser, getStoredUser, formatUserDisplayName, isAdminOrManager } from "utils/permission";
 import ActivityDrawer from "components/ActivityDrawer";
 import { createTasks } from "services/tasks.service";
 import { useNavigate } from "react-router-dom";
@@ -668,7 +668,12 @@ const DealDrawer = ({
     { id: "Task", label: "Task", icon: "ListChecks" },
     { id: "Meeting", label: "Meeting", icon: "Projector" },
   ]
-    .filter((tab) => !(masked && HIDDEN_WHEN_MASKED_TABS.includes(tab.id)))
+    .filter(
+      (tab) =>
+        !(masked && HIDDEN_WHEN_MASKED_TABS.includes(tab.id)) ||
+        // aajneeti (masked) keeps the Task tab — tasks are open to them.
+        (tab.id === "Task" && canSeeTasks()),
+    )
     // TeleCaller (2026-12-15): no Assigned User tab — who owns a lead is not
     // part of verifying it (the table drops that column for them too).
     .filter((tab) => !(isLeadVerifierOnly() && tab.id === "AssignedUsers"));
@@ -1215,7 +1220,8 @@ const DealDrawer = ({
               )}
             </div>
             <div className="flex items-center space-x-2 shrink-0">
-              {mode == "view" && canEditDeal(deal) && (
+              {/* Full-form Edit — not for the aajneeti account (2026-12-15). */}
+              {mode == "view" && canEditDeal(deal) && !isAajneetiUser() && (
                 <Button
                   variant="outline"
                   size="sm"

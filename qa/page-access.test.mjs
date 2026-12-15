@@ -112,9 +112,9 @@ describe("TeleCaller cannot create leads", async () => {
   });
   test("New Lead button and both handlers are gated", () => {
     const page = readFileSync(fileURLToPath(new URL("../src/pages/deals/index.jsx", import.meta.url)), "utf8");
-    assert.match(page, /\{!isLeadVerifierOnly\(\) && \(\s*<Button\s*onClick=\{handleAddLeads\}/);
-    assert.match(page, /const handleAddLeads = \(\) => \{\s*if \(isLeadVerifierOnly\(\)\) return;/);
-    assert.match(page, /if \(isLeadVerifierOnly\(\)\) throw new Error\("You do not have permission to create leads"\);\s*await createLeadMutation/);
+    assert.match(page, /\{canAddLeads\(\) && \(\s*<Button\s*onClick=\{handleAddLeads\}/);
+    assert.match(page, /const handleAddLeads = \(\) => \{\s*if \(!canAddLeads\(\)\) return;/);
+    assert.match(page, /if \(!canAddLeads\(\)\) throw new Error\("You do not have permission to create leads"\);\s*await createLeadMutation/);
   });
 });
 
@@ -141,4 +141,18 @@ test("TeleCaller cannot create tasks, but other roles can", async () => {
   const tasks = read("../src/pages/tasks/index.jsx");
   assert.match(tasks, /const handleAddLeads = \(\) => \{\s*if \(!canCreateTask\) return;/);
   assert.match(tasks, /const handleCreateLead = async \(payload\) => \{\s*if \(!canCreateTask\) \{/);
+});
+
+test("New Lead: hidden for TeleCaller and aajneeti only", async () => {
+  const { canAddLeads } = await import(`${SRC}/utils/permission.js`);
+  for (const [u, want] of [
+    [{ type: "regular", rolesNames: { r: "TeleCaller" } }, false],
+    [{ type: "regular", username: "aajneeti", rolesNames: {} }, false],
+    [{ type: "admin", rolesNames: {} }, true],
+    [{ type: "regular", rolesNames: { r: "Owner" } }, true],
+    [{ type: "regular", rolesNames: { r: "Calling" } }, true],
+  ]) {
+    signIn(u);
+    assert.equal(canAddLeads(), want, JSON.stringify(u));
+  }
 });

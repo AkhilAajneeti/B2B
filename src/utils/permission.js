@@ -402,6 +402,21 @@ export const isAajneetiUser = () =>
  */
 export const canSendToVerification = () => isSupAdmin() || isAajneetiUser();
 
+/**
+ * Who gets the "New Lead" button (2026-12-15): everyone except the TeleCaller
+ * role and the aajneeti account. Deliberately NOT tied to the ACL create
+ * right, so no other role loses the button.
+ */
+export const canAddLeads = () => !isLeadVerifierOnly() && !isAajneetiUser();
+
+/**
+ * Tasks (page, sidebar entry, lead-drawer tab): closed to restricted (masked)
+ * accounts as an internal-team surface — EXCEPT the aajneeti account, which
+ * may see, create and edit tasks (2026-12-15). Create / edit / delete still
+ * follow the Task ACL from EspoCRM.
+ */
+export const canSeeTasks = () => !isMaskedUser() || isAajneetiUser();
+
 export const canSeeVerifiedLeads = () => {
   const username = getStoredUser()?.username?.trim?.().toLowerCase();
   if (username && VERIFIED_LEADS_USERNAMES.includes(username)) return true;

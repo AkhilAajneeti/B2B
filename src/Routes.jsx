@@ -10,6 +10,7 @@ import {
   isElevated,
   canManageTeamMembers,
   canSeeVerifiedLeads,
+  canSeeTasks,
   isSupAdmin,
 } from "utils/permission";
 import AppLayout from "components/ui/AppLayout";
@@ -158,11 +159,13 @@ const Routes = () => {
             />
             {/* Internal-team surfaces — Tasks, Activities and Pipeline are
                 hidden from restricted accounts in the sidebar, and closed here
-                so the URL can't be typed or a shared deep link followed. */}
+                so the URL can't be typed or a shared deep link followed.
+                Tasks use canSeeTasks: masked accounts stay out, except the
+                aajneeti account (2026-12-15). */}
             <Route
               path="/tasks"
               element={
-                <ProtectedRoute blockMasked>
+                <ProtectedRoute allow={canSeeTasks}>
                   <TaskPage />
                 </ProtectedRoute>
               }
@@ -174,7 +177,7 @@ const Routes = () => {
             <Route
               path="/tasks/:taskId"
               element={
-                <ProtectedRoute blockMasked>
+                <ProtectedRoute allow={canSeeTasks}>
                   <TaskPage />
                 </ProtectedRoute>
               }

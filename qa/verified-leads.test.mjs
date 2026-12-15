@@ -60,3 +60,15 @@ test("only admin type and the aajneeti account may send to verification", async 
     assert.equal(canSendToVerification(), false, JSON.stringify(u));
   }
 });
+
+test("Tasks: closed to masked accounts except aajneeti", async () => {
+  const { canSeeTasks } = await import(`${SRC}/utils/permission.js`);
+  signIn({ type: "regular", username: "aajneeti", rolesNames: {} });
+  assert.equal(canSeeTasks(), true);
+  signIn({ type: "regular", rolesNames: { r: "Calling" } });
+  assert.equal(canSeeTasks(), true);
+  const routes = read("../src/Routes.jsx");
+  assert.equal((routes.match(/<ProtectedRoute allow=\{canSeeTasks\}>\s*<TaskPage \/>/g) || []).length, 2);
+  assert.match(read("../src/components/ui/Sidebar.jsx"), /path: "\/tasks",[\s\S]{0,200}canSee: canSeeTasks/);
+  assert.match(read("../src/pages/deals/components/DealDrawer.jsx"), /\(tab\.id === "Task" && canSeeTasks\(\)\)/);
+});

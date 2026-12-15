@@ -45,6 +45,9 @@ const MASKED_LEAD_SELECT = [
   "assignedUserName",
   "createdById",
   "teamsIds",
+  // The verifier's status — the aajneeti account sees it as a table column
+  // (and on Verified Leads); without it here that column is always empty.
+  "cLeadVerificationStatus",
 ].join(",");
 
 // cache services?
