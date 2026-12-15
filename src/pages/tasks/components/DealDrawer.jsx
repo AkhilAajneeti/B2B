@@ -615,6 +615,7 @@ const DealDrawer = ({
                         onChange={(value) =>
                           handleSelectChange("teamId", value)
                         }
+                        searchable
                       />
                     </div>
                   </div>

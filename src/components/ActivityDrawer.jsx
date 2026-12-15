@@ -521,6 +521,7 @@ const ActivityDrawer = ({
                                                 onChange={(value) =>
                                                     handleSelectChange("teamId", value)
                                                 }
+                                                searchable
                                             />
                                         </div>
                                     </div>
