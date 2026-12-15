@@ -79,6 +79,14 @@ const DealDrawer = ({
 }) => {
   const [activeTab, setActiveTab] = useState("overview");
   const [isEditing, setIsEditing] = useState(false);
+
+  // An edit left open (Edit pressed, drawer closed) must not carry into the
+  // next opening — above all into Mass Update, where it rendered the single
+  // edit form on top of the mass-update form. Every opening starts closed.
+  useEffect(() => {
+    if (isOpen && mode !== "add") setIsEditing(false);
+  }, [isOpen, mode, deal?.id]);
+
   const [showActivityForm, setActivityForm] = useState(false);
   const [activityText, setActivityText] = useState("");
   const [postingActivity, setPostingActivity] = useState(false);
@@ -499,7 +507,8 @@ const DealDrawer = ({
     label: l.name,
   }));
 
-  const showForm = mode === "add" || isEditing;
+  // Never in Mass Update — that mode has its own form (see the reset above).
+  const showForm = mode !== "mass-update" && (mode === "add" || isEditing);
   const handleSelectChange = (name, value) => {
     setFormData((prev) => ({
       ...prev,

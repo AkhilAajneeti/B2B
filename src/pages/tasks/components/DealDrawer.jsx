@@ -10,7 +10,7 @@ import { useTeams } from "hooks/useTeams";
 import { createLeadActivity, fetchLeads } from "services/leads.service";
 import { fetchAccounts } from "services/account.service";
 import { taskStreamById } from "services/tasks.service";
-import { canEditRecord } from "utils/permission";
+import { canEditRecord, isLeadVerifierOnly } from "utils/permission";
 import { ParentSelectorModal } from "components/ParentSelectorModal";
 import {
   toEspoDateTime as toEspoDateTimeUtc,
@@ -76,6 +76,18 @@ const DealDrawer = ({
 }) => {
   const [activeTab, setActiveTab] = useState("overview");
   const [isEditing, setIsEditing] = useState(false);
+  // TeleCaller (2026-12-15): may update a task's status and its own text, not
+  // who/when/what it is attached to. In the edit form Assigned User, Teams,
+  // Start / Due Date and Parent are disabled; Mass Update offers Status only.
+  const limited = isLeadVerifierOnly();
+
+  // An edit left open (Edit pressed, drawer closed) must not carry into the
+  // next opening — above all into Mass Update, where it rendered the single
+  // edit form on top of the mass-update form. Every opening starts closed.
+  useEffect(() => {
+    if (isOpen && mode !== "add") setIsEditing(false);
+  }, [isOpen, mode, deal?.id]);
+
   const [showParentModal, setShowParentModal] = useState(false);
   const [acc, setAcc] = useState([]);
   const [lead, setLead] = useState([]);
@@ -398,10 +410,10 @@ const DealDrawer = ({
     const payload = {};
 
     if (massFields.status) payload.status = formData.status;
-    if (massFields.priority) payload.priority = formData.priority;
-    if (massFields.assignedUserId)
+    if (massFields.priority && !limited) payload.priority = formData.priority;
+    if (massFields.assignedUserId && !limited)
       payload.assignedUserId = formData.assignedUserId;
-    if (massFields.dueDate) payload.dateEnd = toEspoDateTime(formData.dueDate);
+    if (massFields.dueDate && !limited) payload.dateEnd = toEspoDateTime(formData.dueDate);
 
     if (!Object.keys(payload).length) {
       toast.error("Select at least one field to update");
@@ -477,7 +489,8 @@ const DealDrawer = ({
     value: t.id || t.teamId,
     label: t.name || t.teamName,
   }));
-  const showForm = mode === "add" || isEditing;
+  // Never in Mass Update — that mode has its own form (see the reset above).
+  const showForm = mode !== "mass-update" && (mode === "add" || isEditing);
   const handleSelectChange = (name, value) => {
     setFormData((prev) => ({
       ...prev,
@@ -605,6 +618,7 @@ const DealDrawer = ({
                           handleSelectChange("assignedUserId", value)
                         }
                         searchable
+                        disabled={limited}
                       />
                     </div>
                     <div className="bg-card border border-border rounded-lg p-4 space-y-4">
@@ -616,6 +630,7 @@ const DealDrawer = ({
                           handleSelectChange("teamId", value)
                         }
                         searchable
+                        disabled={limited}
                       />
                     </div>
                   </div>
@@ -644,6 +659,7 @@ const DealDrawer = ({
                         <Input
                           type="datetime-local"
                           label="Start Date"
+                          disabled={limited}
                           value={formData.startDate || ""}
                           onChange={(e) =>
                             handleChange("startDate", e.target.value)
@@ -654,6 +670,7 @@ const DealDrawer = ({
                         <Input
                           type="datetime-local"
                           label="Due Date"
+                          disabled={limited}
                           value={formData.dueDate || ""}
                           onChange={(e) =>
                             handleChange("dueDate", e.target.value)
@@ -666,6 +683,7 @@ const DealDrawer = ({
                         label="Parent Name"
                         value={formData.parentName || ""}
                         options={Parent_OPTIONS}
+                        disabled={limited}
                         onChange={(value) => {
                           handleChange("parentName", value);
                           handleChange("parentType", ""); // reset child dropdown
@@ -676,7 +694,7 @@ const DealDrawer = ({
                         label="Parent Type"
                         value={formData.parentType || ""}
                         options={getParentTypeOptions()}
-                        disabled={!formData.parentName}
+                        disabled={limited || !formData.parentName}
                         onChange={(value) => {
                           if (value === "__load_more__") {
                             setShowParentModal(true); // 🔥 open modal
@@ -1241,7 +1259,8 @@ const DealDrawer = ({
                       />
                     </div>
 
-                    {/* Priority */}
+                    {/* Priority — TeleCaller: Status only, so no Priority. */}
+                    {!limited && (
                     <div
                       className={`rounded-xl border p-3 transition-colors ${
                         massFields.priority
@@ -1283,8 +1302,11 @@ const DealDrawer = ({
                         onChange={(v) => handleChange("priority", v)}
                       />
                     </div>
+                    )}
                   </div>
 
+                  {/* TeleCaller: Status only — no Assigned User / Due Date. */}
+                  {!limited && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {/* Assigned User */}
                     <div
@@ -1375,6 +1397,7 @@ const DealDrawer = ({
                       />
                     </div>
                   </div>
+                  )}
                 </div>
 
                 {/* Footer — Cancel + maroon-gradient submit (uses

@@ -156,3 +156,25 @@ test("New Lead: hidden for TeleCaller and aajneeti only", async () => {
     assert.equal(canAddLeads(), want, JSON.stringify(u));
   }
 });
+
+test("task / meeting drawers never show the edit form in Mass Update", () => {
+  const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+  for (const rel of ["../src/pages/tasks/components/DealDrawer.jsx", "../src/pages/meeting/components/DealDrawer.jsx"]) {
+    const d = read(rel);
+    assert.match(d, /const showForm = mode !== "mass-update" && \(mode === "add" \|\| isEditing\);/, rel);
+    assert.match(d, /if \(isOpen && mode !== "add"\) setIsEditing\(false\);/, rel);
+  }
+});
+
+test("TeleCaller task drawer: status-only mass update, locked fields in the edit form", () => {
+  const d = readFileSync(fileURLToPath(new URL("../src/pages/tasks/components/DealDrawer.jsx", import.meta.url)), "utf8");
+  assert.match(d, /const limited = isLeadVerifierOnly\(\);/);
+  assert.equal((d.match(/\{!limited && \(/g) || []).length, 2, "Priority block + Assigned User/Due Date grid hidden");
+  assert.match(d, /massFields\.priority && !limited/);
+  assert.match(d, /massFields\.assignedUserId && !limited/);
+  assert.match(d, /massFields\.dueDate && !limited/);
+  for (const label of ["Assigned User", "Teams", "Start Date", "Due Date", "Parent Name"]) {
+    assert.match(d, new RegExp(`label="${label}"[\\s\\S]{0,400}disabled=\\{limited\\}`), label);
+  }
+  assert.match(d, /disabled=\{limited \|\| !formData\.parentName\}/);
+});
