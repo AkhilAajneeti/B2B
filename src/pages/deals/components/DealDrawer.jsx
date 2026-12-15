@@ -12,7 +12,7 @@ import { useUsers } from "hooks/useUsers";
 import { useLeadStream } from "hooks/useLeadStream";
 import { useLeadActivity, useLeadTask } from "hooks/useLeadActivity";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { canEditRecord, canCreate, canOpenPage, getStoredUser, formatUserDisplayName, isAdminOrManager } from "utils/permission";
+import { canEditRecord, canCreate, canOpenPage, isLeadVerifierOnly, getStoredUser, formatUserDisplayName, isAdminOrManager } from "utils/permission";
 import ActivityDrawer from "components/ActivityDrawer";
 import { createTasks } from "services/tasks.service";
 import { useNavigate } from "react-router-dom";
@@ -667,7 +667,11 @@ const DealDrawer = ({
     { id: "Activity", label: "Activity", icon: "Calendar" },
     { id: "Task", label: "Task", icon: "ListChecks" },
     { id: "Meeting", label: "Meeting", icon: "Projector" },
-  ].filter((tab) => !(masked && HIDDEN_WHEN_MASKED_TABS.includes(tab.id)));
+  ]
+    .filter((tab) => !(masked && HIDDEN_WHEN_MASKED_TABS.includes(tab.id)))
+    // TeleCaller (2026-12-15): no Assigned User tab — who owns a lead is not
+    // part of verifying it (the table drops that column for them too).
+    .filter((tab) => !(isLeadVerifierOnly() && tab.id === "AssignedUsers"));
 
   const getActivityIcon = (type) => {
     switch (type) {
@@ -1180,7 +1184,9 @@ const DealDrawer = ({
                           {deal.source}
                         </span>
                       )}
-                      {deal?.assignedUserName && (
+                      {/* Owner pill — not shown to a TeleCaller (no Assigned
+                          User tab or column for them either). */}
+                      {deal?.assignedUserName && !isLeadVerifierOnly() && (
                         <span className="inline-flex items-center gap-1.5 pl-0.5 pr-2 py-0.5 rounded-full bg-card border border-slate-200 text-xs text-slate-700">
                           <span
                             className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-bold text-white"

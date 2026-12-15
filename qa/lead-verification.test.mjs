@@ -69,3 +69,11 @@ test("TeleCaller's leads table shows Verification Status in place of Assigned Us
   // same slot, so the column count is unchanged
   assert.match(table, /const DATA_COLUMNS = masked \? 6 : 7;/);
 });
+
+test("TeleCaller's lead drawer has no Assigned User tab", () => {
+  assert.match(drawer, /\.filter\(\(tab\) => !\(isLeadVerifierOnly\(\) && tab\.id === "AssignedUsers"\)\)/);
+});
+
+test("TeleCaller's lead drawer header has no assigned-user pill", () => {
+  assert.match(drawer, /\{deal\?\.assignedUserName && !isLeadVerifierOnly\(\) && \(/);
+});
