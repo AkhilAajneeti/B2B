@@ -17,6 +17,8 @@ import {
   updateTasks,
   bulkDeleteTasks,
   deleteActivity,
+  fetchAllMatchingTasks,
+  TASK_SELECTION_LIMIT,
 } from "services/tasks.service";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTasks, useTasksAll } from "hooks/useTasks";
@@ -61,6 +63,69 @@ const TaskPage = () => {
   const leads = data?.list || [];
   const total = data?.total || 0;
   const loading = isLoading;
+
+  /* ── Cross-page "select all matching" — same behaviour as Leads ──────────
+     Ticking the whole page offers to select every task matching the filter
+     (up to TASK_SELECTION_LIMIT). Records are kept, not just ids, so Export
+     can write rows that are not on screen. Delete stays page-bound (see
+     handleBulkDelete): it is irreversible. */
+  const [offPageRecords, setOffPageRecords] = useState([]);
+  const [selectingAll, setSelectingAll] = useState(false);
+  // { fetched, total } once a select-all has run, null otherwise.
+  const [selectAllRun, setSelectAllRun] = useState(null);
+
+  const pageFullySelected =
+    leads.length > 0 &&
+    leads.every((t) => selectedDeals.includes(t.id)) &&
+    total > leads.length;
+  const allMatchingSelected =
+    selectedDeals.length > 0 && selectedDeals.length >= total;
+  const selectionCapped = total > TASK_SELECTION_LIMIT;
+  const selectionTruncated =
+    Boolean(selectAllRun) && selectAllRun.fetched < selectAllRun.total;
+  const showSelectionBanner =
+    pageFullySelected ||
+    (Boolean(selectAllRun) && (allMatchingSelected || selectionTruncated));
+
+  const clearSelection = () => {
+    setSelectedDeals([]);
+    setOffPageRecords([]);
+    setSelectAllRun(null);
+  };
+
+  const handleSelectAllMatching = async () => {
+    if (!total) return;
+    const target = Math.min(total, TASK_SELECTION_LIMIT);
+    const toastId = "select-all-tasks";
+    setSelectingAll(true);
+    toast.loading(`Selecting ${target.toLocaleString()} tasks…`, { id: toastId });
+    try {
+      const records = await fetchAllMatchingTasks({ filters });
+      setOffPageRecords(records);
+      setSelectedDeals(records.map((t) => t.id).filter(Boolean));
+      setSelectAllRun({ fetched: records.length, total });
+      toast.success(
+        records.length < total
+          ? `${records.length.toLocaleString()} of ${total.toLocaleString()} tasks selected${
+              records.length >= TASK_SELECTION_LIMIT ? " — the maximum" : ""
+            }`
+          : `${records.length.toLocaleString()} tasks selected`,
+        { id: toastId },
+      );
+    } catch (err) {
+      toast.error(err?.message || "Could not select all tasks", { id: toastId });
+    } finally {
+      setSelectingAll(false);
+    }
+  };
+
+  /** Selected records, page first (fresher), then those from select-all. */
+  const selectedRecords = () => {
+    const byId = new Map();
+    offPageRecords.forEach((t) => t?.id && byId.set(t.id, t));
+    leads.forEach((t) => t?.id && byId.set(t.id, t));
+    return selectedDeals.map((id) => byId.get(id)).filter(Boolean);
+  };
 
   // Mock deals data
   const handleDealClick = async (deal) => {
@@ -171,7 +236,7 @@ const TaskPage = () => {
       await Promise.all(ids.map((id) => updateTasks(id, payload)));
       queryClient.invalidateQueries(["tasks"]);
       toast.success(`${ids.length} tasks updated`, { id: "bulk-update" });
-      setSelectedDeals([]);
+      clearSelection();
     } catch (err) {
       console.error(err);
       toast.error("Mass update failed", { id: "bulk-update" });
@@ -203,6 +268,17 @@ const TaskPage = () => {
       return;
     }
 
+    // Page-bound, like Leads: a cross-page selection is never deleted in one
+    // click — only what is on screen.
+    const pageIds = new Set(leads.map((t) => t.id));
+    const offPage = selectedDeals.filter((id) => !pageIds.has(id)).length;
+    if (offPage > 0) {
+      toast.error(
+        `${selectedDeals.length} tasks are selected across pages, but Delete only acts on the page you are viewing. Clear the selection and select on this page, or narrow the filter.`,
+      );
+      return;
+    }
+
     const ok = window.confirm(`Delete ${selectedDeals.length} selected tasks?`);
     if (!ok) return;
 
@@ -214,7 +290,7 @@ const TaskPage = () => {
       queryClient.invalidateQueries(["tasks"]);
 
       // ✅ Clear selection
-      setSelectedDeals([]);
+      clearSelection();
 
       toast.success("Tasks deleted successfully", {
         id: "bulk-delete",
@@ -305,9 +381,9 @@ const TaskPage = () => {
         return;
       }
 
-      const selectedRows = leads.filter((deal) =>
-        selectedDeals.includes(deal.id),
-      );
+      // All selected rows — including those picked by "select all matching"
+      // that are not on this page.
+      const selectedRows = selectedRecords();
 
       exportLeadsToCSV(selectedRows, "selected_leads");
       return;
@@ -332,10 +408,14 @@ const TaskPage = () => {
     setCurrentPage(1);
   };
 
-  // Reset page when filters change
+  // Reset page — and the selection — when filters change: a carried-over
+  // selection would hold tasks that no longer match what is on screen.
   useEffect(() => {
     setCurrentPage(1);
     setPage(1);
+    setSelectedDeals([]);
+    setOffPageRecords([]);
+    setSelectAllRun(null);
   }, [filters]);
   useEffect(() => {
     if (!taskIdFromState || !leads?.length) return;
@@ -435,6 +515,60 @@ const TaskPage = () => {
               onBulkAction={handleBulkAction}
               selectedCount={selectedDeals?.length}
             />
+
+            {/* CROSS-PAGE SELECT ALL — same three states as Leads. */}
+            {showSelectionBanner && (
+              <div className="mb-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-xl border border-[#AC2334]/20 bg-[#AC2334]/[0.06] px-4 py-2.5 text-sm text-foreground">
+                {selectionTruncated ? (
+                  <>
+                    <span>
+                      <strong>{selectedDeals.length.toLocaleString()}</strong> of{" "}
+                      {total.toLocaleString()} tasks selected
+                      {selectAllRun.fetched >= TASK_SELECTION_LIMIT
+                        ? " — the most that can be selected at once."
+                        : "."}
+                    </span>
+                    <button type="button" onClick={clearSelection} className="font-semibold text-[#AC2334] underline underline-offset-2 hover:opacity-80">
+                      Clear selection
+                    </button>
+                  </>
+                ) : allMatchingSelected ? (
+                  <>
+                    <span>
+                      All <strong>{selectedDeals.length.toLocaleString()}</strong>{" "}
+                      tasks matching this filter are selected.
+                    </span>
+                    <button type="button" onClick={clearSelection} className="font-semibold text-[#AC2334] underline underline-offset-2 hover:opacity-80">
+                      Clear selection
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span>
+                      All <strong>{leads.length}</strong> tasks on this page are selected.
+                      {selectionCapped && (
+                        <>
+                          {" "}This filter matches <strong>{total.toLocaleString()}</strong>, and
+                          only {TASK_SELECTION_LIMIT} can be selected at once.
+                        </>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleSelectAllMatching}
+                      disabled={selectingAll}
+                      className="font-semibold text-[#AC2334] underline underline-offset-2 hover:opacity-80 disabled:opacity-50"
+                    >
+                      {selectingAll
+                        ? "Selecting…"
+                        : selectionCapped
+                          ? `Select the first ${TASK_SELECTION_LIMIT} of ${total.toLocaleString()}`
+                          : `Select all ${total.toLocaleString()} matching this filter`}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
 
             {/* Deals Table */}
             <DealsTable

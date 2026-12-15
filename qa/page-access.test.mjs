@@ -178,3 +178,19 @@ test("TeleCaller task drawer: status-only mass update, locked fields in the edit
   }
   assert.match(d, /disabled=\{limited \|\| !formData\.parentName\}/);
 });
+
+test("Tasks: cross-page select all matching, like Leads", () => {
+  const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+  const page = read("../src/pages/tasks/index.jsx");
+  assert.match(page, /const records = await fetchAllMatchingTasks\(\{ filters \}\);/);
+  assert.match(page, /Select all \$\{total\.toLocaleString\(\)\} matching this filter/);
+  // Delete stays page-bound
+  assert.match(page, /const offPage = selectedDeals\.filter\(\(id\) => !pageIds\.has\(id\)\)\.length;\s*if \(offPage > 0\)/);
+  // Export writes every selected row, not just this page
+  assert.match(page, /const selectedRows = selectedRecords\(\);/);
+  // filter change drops the selection
+  assert.match(page, /setPage\(1\);\s*setSelectedDeals\(\[\]\);\s*setOffPageRecords\(\[\]\);\s*setSelectAllRun\(null\);\s*\}, \[filters\]\);/);
+  const svc = read("../src/services/tasks.service.js");
+  assert.match(svc, /export const TASK_SELECTION_LIMIT = 500;/);
+  assert.match(svc, /if \(list\.length < PAGE\) break;/);
+});

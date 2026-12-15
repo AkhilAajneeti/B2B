@@ -140,11 +140,15 @@ const DealsTable = ({
     return deals?.slice(startIndex, startIndex + itemsPerPage);
   }, [deals, currentPage, itemsPerPage]);
 
+  // Judged on THIS PAGE's rows, not on the selection's size: with "select all
+  // matching" the selection holds tasks from other pages too, and a length
+  // comparison then showed the header box unticked over a fully ticked page.
+  const selectedSet = new Set(selectedDeals || []);
+  const selectedOnPage = (paginatedDeals || []).filter((d) => selectedSet.has(d?.id)).length;
   const isAllSelected =
-    selectedDeals?.length === paginatedDeals?.length &&
-    paginatedDeals?.length > 0;
+    paginatedDeals?.length > 0 && selectedOnPage === paginatedDeals.length;
   const isIndeterminate =
-    selectedDeals?.length > 0 && selectedDeals?.length < paginatedDeals?.length;
+    selectedOnPage > 0 && selectedOnPage < (paginatedDeals?.length || 0);
 
   const SkeletonRow = () => (
     <tr className="animate-pulse border-t border-border">

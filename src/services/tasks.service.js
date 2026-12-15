@@ -196,6 +196,27 @@ export const fetchAllTasks = async ({ limit, page, filters = {} }) => {
 };
 
 
+/** Most tasks one "select all matching" may take — same cap as Leads. */
+export const TASK_SELECTION_LIMIT = 500;
+
+/**
+ * Every task matching `filters`, up to TASK_SELECTION_LIMIT, as records —
+ * for the Tasks page's "Select all N matching this filter". Pages through
+ * fetchAllTasks 200 at a time; a short page means the end of the results.
+ */
+export const fetchAllMatchingTasks = async ({ filters = {}, limit = TASK_SELECTION_LIMIT } = {}) => {
+  const capped = Math.min(limit, TASK_SELECTION_LIMIT);
+  const PAGE = 200;
+  const all = [];
+  for (let page = 1; all.length < capped; page += 1) {
+    const res = await fetchAllTasks({ limit: PAGE, page, filters });
+    const list = Array.isArray(res?.list) ? res.list : [];
+    all.push(...list);
+    if (list.length < PAGE) break;
+  }
+  return all.slice(0, capped);
+};
+
 export const fetchTasks = async () => {
   const token = localStorage.getItem("auth_token");
   const res = await fetch(`${API_BASE_URL}/Task`, {
