@@ -194,3 +194,14 @@ test("Tasks: cross-page select all matching, like Leads", () => {
   assert.match(svc, /export const TASK_SELECTION_LIMIT = 500;/);
   assert.match(svc, /if \(list\.length < PAGE\) break;/);
 });
+
+test("TeleCaller's Client filter goes on the lead's own team (linkedWith teams)", () => {
+  const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+  const svc = read("../src/services/leads.service.js");
+  assert.match(svc, /if \(filters\.team && isLeadVerifierOnly\(\)\) \{\s*where\.push\(\{\s*type: "linkedWith",\s*attribute: "teams",\s*value: \[filters\.team\],/);
+  // other roles keep the assigned-user route
+  assert.match(svc, /\} else if \(Array\.isArray\(filters\._teamUserIds\)\) \{/);
+  for (const rel of ["../src/pages/deals/index.jsx", "../src/pages/verified-leads/index.jsx"]) {
+    assert.match(read(rel), /useTeamUsers\(\s*isLeadVerifierOnly\(\) \? null : filters\.team,\s*\)/, rel);
+  }
+});

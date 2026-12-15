@@ -209,7 +209,11 @@ const DealsPage = () => {
   // internal `_teamUserIds` field on the filters object. Service translates it
   // into `assignedUserId IN [...]`. The team-users query is cached by React
   // Query (10-min staleTime), so flipping teams is instant after first use.
-  const { data: filterTeamUsersData } = useTeamUsers(filters.team);
+  // TeleCaller filters Client on the lead's own team (see leads.service), so
+  // the team's users are never needed — and the role may not read them.
+  const { data: filterTeamUsersData } = useTeamUsers(
+    isLeadVerifierOnly() ? null : filters.team,
+  );
   const filterTeamUserIds = useMemo(
     () =>
       filters.team

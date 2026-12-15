@@ -1,5 +1,5 @@
 import { projectExactLeadCondition } from "pages/campaigns/utils/leadScope";
-import { isMaskedUser } from "utils/permission";
+import { isMaskedUser, isLeadVerifierOnly } from "utils/permission";
 import { handleUnauthorized } from "./session";
 import { API_BASE_URL } from "services/apiBase";
 import { ensureStepUp, withStepUp } from "./stepUp.service";
@@ -705,7 +705,20 @@ export const fetchNewLeads = async ({
   // ✅ TEAM FILTER — `_teamUserIds` is the internal, derived field set by the
   // deals page from the selected team's members. Translates to `assignedUserId
   // IN [...]`. An empty array means the team has no users → match nothing.
-  if (Array.isArray(filters._teamUserIds)) {
+  //
+  // TeleCaller (2026-12-15): the Client filter goes on the LEAD'S OWN team
+  // (`teams` linkedWith), not on its assigned user's team. The leads a
+  // TeleCaller verifies belong to other callers, so "assigned user is in this
+  // team" both misses leads and needs a /team/{id}/users read the role may
+  // not have. `linkedWith` on `teams` is what EspoCRM's own UI sends for its
+  // team filter (confirmed against the live CRM), so the operator is proven.
+  if (filters.team && isLeadVerifierOnly()) {
+    where.push({
+      type: "linkedWith",
+      attribute: "teams",
+      value: [filters.team],
+    });
+  } else if (Array.isArray(filters._teamUserIds)) {
     if (filters._teamUserIds.length === 0) {
       where.push({
         type: "equals",

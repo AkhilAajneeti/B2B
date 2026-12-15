@@ -38,6 +38,7 @@ import {
   canEditRecord,
   canDeleteRecord,
   canSaveLeadFields,
+  isLeadVerifierOnly,
   isMaskedUser,
   isSupAdmin,
   canExportLeads,
@@ -183,7 +184,11 @@ const VerifiedLeadsPage = () => {
   }, [filters, sortConfig, page]);
 
   // Team filter → resolve the team's members, same as the Leads page.
-  const { data: filterTeamUsersData } = useTeamUsers(filters.team);
+  // TeleCaller filters Client on the lead's own team (see leads.service), so
+  // the team's users are never needed — and the role may not read them.
+  const { data: filterTeamUsersData } = useTeamUsers(
+    isLeadVerifierOnly() ? null : filters.team,
+  );
   const filterTeamUserIds = useMemo(
     () =>
       filters.team ? (filterTeamUsersData?.list || []).map((u) => u.id) : null,
