@@ -364,7 +364,7 @@ export const isPageRestrictedUser = () => isTeleCaller() && !isElevated();
  * verifier's finding stay side by side. Not `cLeadVerification` either:
  * sending leads to verification is not theirs to do.
  */
-export const LEAD_VERIFIER_FIELDS = ['cVerificationStatus', 'cLeadVerificationComment'];
+export const LEAD_VERIFIER_FIELDS = ['cLeadVerificationStatus', 'cLeadVerificationComment'];
 
 export const isLeadVerifierOnly = () => isPageRestrictedUser();
 

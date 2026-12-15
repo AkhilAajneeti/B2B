@@ -21,7 +21,7 @@ test("only permitted, changed fields are sent", () => {
 
 test("the main lead edit form never sends the verification fields", () => {
   const list = drawer.match(/const EDITED_FIELDS = \[([\s\S]*?)\];/)[1];
-  assert.doesNotMatch(list, /cLeadVerification|cVerificationStatus/);
+  assert.doesNotMatch(list, /cLeadVerification|cLeadVerificationStatus/);
 });
 
 test("mass update can send leads to the verification team, gated by field ACL", () => {
@@ -30,8 +30,8 @@ test("mass update can send leads to the verification team, gated by field ACL", 
   assert.match(drawer, /\{canSendToVerification && \(/);
 });
 
-test("the card never edits cLeadVerification; the verifier writes cVerificationStatus", () => {
-  assert.match(card, /const VSTATUS = "cVerificationStatus"/);
+test("the card never edits cLeadVerification; the verifier writes cLeadVerificationStatus", () => {
+  assert.match(card, /const VSTATUS = "cLeadVerificationStatus"/);
   assert.match(card, /const sent = pick\(SENT\) === true/);
   assert.doesNotMatch(card, /payload\[SENT\]/);
 });

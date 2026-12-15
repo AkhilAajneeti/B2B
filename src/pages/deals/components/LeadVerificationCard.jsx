@@ -10,7 +10,7 @@ import { canReadField, canEditField, isLeadVerifierOnly } from "utils/permission
  *   - `cLeadVerification`        checkbox — lead was SENT to the verification
  *                                team. Set only from Mass Update ("Send to
  *                                verification team"); shown here, never edited.
- *   - `cVerificationStatus`      the verifier's own status — same options as
+ *   - `cLeadVerificationStatus`      the verifier's own status — same options as
  *                                Status. Kept separate from `status`, so the
  *                                caller's status and the verifier's finding
  *                                can be compared instead of overwritten.
@@ -25,7 +25,7 @@ import { canReadField, canEditField, isLeadVerifierOnly } from "utils/permission
  * else.
  */
 const SENT = "cLeadVerification";
-const VSTATUS = "cVerificationStatus";
+const VSTATUS = "cLeadVerificationStatus";
 const COMMENT = "cLeadVerificationComment";
 
 const LeadVerificationCard = ({

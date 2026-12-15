@@ -77,9 +77,9 @@ describe("TeleCaller on leads: only the verification fields", async () => {
     signIn({ type: "regular", rolesNames: { r: "TeleCaller" } }); setAcl();
     assert.equal(canEditRecord("Lead", rec), false);
     assert.equal(canDeleteRecord("Lead", rec), false);
-    assert.equal(canSaveLeadFields(rec, { cVerificationStatus: "New" }), true);
-    assert.equal(canSaveLeadFields(rec, { cVerificationStatus: "New", cLeadVerificationComment: "ok" }), true);
-    for (const bad of [{ status: "Dead" }, { cVerificationStatus: "New", status: "Dead" }, { cLeadVerification: true }, { description: "x" }, {}]) {
+    assert.equal(canSaveLeadFields(rec, { cLeadVerificationStatus: "New" }), true);
+    assert.equal(canSaveLeadFields(rec, { cLeadVerificationStatus: "New", cLeadVerificationComment: "ok" }), true);
+    for (const bad of [{ status: "Dead" }, { cLeadVerificationStatus: "New", status: "Dead" }, { cLeadVerification: true }, { description: "x" }, {}]) {
       assert.equal(canSaveLeadFields(rec, bad), false, JSON.stringify(bad));
     }
     // other entities unaffected
@@ -117,4 +117,11 @@ describe("TeleCaller cannot create leads", async () => {
     assert.match(page, /const handleAddLeads = \(\) => \{\s*if \(isLeadVerifierOnly\(\)\) return;/);
     assert.match(page, /if \(isLeadVerifierOnly\(\)\) throw new Error\("You do not have permission to create leads"\);\s*await createLeadMutation/);
   });
+});
+
+test("the old cVerificationStatus field is not writable by a TeleCaller", async () => {
+  const { canSaveLeadFields } = await import(`${SRC}/utils/permission.js`);
+  signIn({ type: "regular", rolesNames: { r: "TeleCaller" } });
+  assert.equal(canSaveLeadFields({ id: "L1" }, { cVerificationStatus: "New" }), false);
+  assert.equal(canSaveLeadFields({ id: "L1" }, { cLeadVerificationStatus: "New" }), true);
 });
