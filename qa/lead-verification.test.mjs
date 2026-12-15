@@ -35,3 +35,10 @@ test("the card never edits cLeadVerification; the verifier writes cLeadVerificat
   assert.match(card, /const sent = pick\(SENT\) === true/);
   assert.doesNotMatch(card, /payload\[SENT\]/);
 });
+
+test("the card is shown to the TeleCaller role only", () => {
+  assert.match(card, /if \(!isTeleCaller\(\)\) return null;/);
+  // the gate sits after every hook, so hook order never changes
+  const gate = card.indexOf("if (!isTeleCaller()) return null;");
+  assert.ok(card.lastIndexOf("useEffect(") < gate && card.lastIndexOf("useState(") < gate);
+});
