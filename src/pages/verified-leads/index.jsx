@@ -29,6 +29,7 @@ import { ensureStepUp, isCancellation } from "services/stepUp.service";
 import { useExportRanges } from "hooks/useExportRanges";
 import ExportDialog from "../deals/components/ExportDialog";
 import { useNewLeads } from "hooks/useLeads";
+import { isVerifiedStatus } from "utils/verification";
 import { useMetaData } from "hooks/useMetaData";
 import { useLeadDetails } from "hooks/useLeadDetails";
 import { useUsers } from "hooks/useUsers";
@@ -57,6 +58,8 @@ import {
  * Visible to the TeleCaller role, admin by type and the aajneeti account
  * (canSeeVerifiedLeads — the sidebar and the route share it).
  */
+// "New" is left out: it is the field's default, i.e. "not verified yet"
+// (utils/verification), so it never counts as a verifier's finding here.
 const VERIFICATION_STATUS_OPTIONS = [
   { value: "Broker", label: "Broker" },
   { value: "Duplicate", label: "Duplicate" },
@@ -72,7 +75,6 @@ const VERIFICATION_STATUS_OPTIONS = [
   { value: "Irrelevant Lead", label: "Irrelevant Lead" },
   { value: "Low Budget", label: "Low Budget" },
   { value: "Low Interest", label: "Low Interest" },
-  { value: "New", label: "New" },
   { value: "Not Interested", label: "Not Interested" },
   { value: "Other Location", label: "Other Location" },
   { value: "Purchased", label: "Purchased" },
@@ -219,7 +221,13 @@ const VerifiedLeadsPage = () => {
   const { data: leadsDetails } = useLeadDetails(selectedDeal?.id, mode);
   const { data: usersData } = useUsers();
 
-  const leads = leadsData?.list || [];
+  // Safety net: every row here must carry a verification status. If the CRM
+  // returns rows without one, it did NOT apply the cLeadVerificationStatus
+  // filter (field missing on that CRM, or this role may not read it) — and
+  // the page would silently list every lead. Drop those rows and say so.
+  const rawLeads = leadsData?.list || [];
+  const leads = rawLeads.filter((l) => isVerifiedStatus(l?.cLeadVerificationStatus));
+  const filterIgnored = rawLeads.length > 0 && leads.length < rawLeads.length;
   const total = leadsData?.total || 0;
   const totalPages = Math.ceil(total / limit) || 1;
   const source = metaData?.sources || [];
@@ -726,6 +734,18 @@ const VerifiedLeadsPage = () => {
                 </Button>
               )}
             </div>
+
+            {filterIgnored && (
+              <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                <Icon name="AlertTriangle" size={16} className="mt-0.5 shrink-0" />
+                <span>
+                  The CRM returned leads without a verification status, so it is
+                  not applying the verification filter (the field may be missing
+                  on this CRM, or your role may not read it). Only verified rows
+                  are shown, and the total above may be wrong.
+                </span>
+              </div>
+            )}
 
             <DealsFilters
               filters={filters}

@@ -50,7 +50,7 @@ export const ParentSelectorModal = ({
   const { data, isLoading, isFetching } =
     type === "Account"
       ? useAccounts({ page, limit, filters })
-      : useNewLeads({ page, limit, filters });
+      : useNewLeads({ page, limit, filters, enabled: Boolean(open) && type !== "Account" });
 
   // append pagination data
   useEffect(() => {

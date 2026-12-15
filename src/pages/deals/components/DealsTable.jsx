@@ -6,6 +6,7 @@ import { Checkbox } from "../../../components/ui/Checkbox";
 import Tooltip from "../../../components/ui/Tooltip";
 import QuickEditSheet from "./QuickEditSheet";
 import { isMaskedUser, canSeeStatusHistory, isLeadVerifierOnly, isAajneetiUser } from "utils/permission";
+import { isVerifiedStatus } from "utils/verification";
 import { toDialNumber, toWhatsappNumber } from "utils/phone";
 
 const DealsTable = ({
@@ -435,8 +436,9 @@ const DealsTable = ({
   const aajView = isAajneetiUser();
 
   /** The verifier's status as a pill, coloured like the Status column. */
+  // "New" is the field's default = not verified yet (utils/verification).
   const VerificationPill = ({ value, small = false }) =>
-    value ? (
+    isVerifiedStatus(value) ? (
       <span
         className={`inline-flex items-center rounded-full font-medium whitespace-nowrap ${
           small ? "px-2 py-0.5 text-xs" : "px-2.5 py-1 text-sm"

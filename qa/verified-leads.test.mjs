@@ -72,3 +72,30 @@ test("Tasks: closed to masked accounts except aajneeti", async () => {
   assert.match(read("../src/components/ui/Sidebar.jsx"), /path: "\/tasks",[\s\S]{0,200}canSee: canSeeTasks/);
   assert.match(read("../src/pages/deals/components/DealDrawer.jsx"), /\(tab\.id === "Task" && canSeeTasks\(\)\)/);
 });
+
+test("Verified Leads never lists a row without a verification status", () => {
+  const page = read("../src/pages/verified-leads/index.jsx");
+  assert.match(page, /const leads = rawLeads\.filter\(\(l\) => isVerifiedStatus\(l\?\.cLeadVerificationStatus\)\);/);
+  assert.match(page, /\{filterIgnored && \(/);
+});
+
+test("the hidden parent picker does not fetch leads until opened", () => {
+  assert.match(read("../src/hooks/useLeads.js"), /enabled = true \}\) => \{\s*return useQuery\(\{\s*queryKey: \["leads", limit, page, filters, orderBy, order\],\s*enabled,/);
+  assert.match(read("../src/components/ParentSelectorModal.jsx"), /useNewLeads\(\{ page, limit, filters, enabled: Boolean\(open\) && type !== "Account" \}\)/);
+});
+
+test('"New" (the field default) never counts as verified', async () => {
+  const { isVerifiedStatus } = await import(`${SRC}/utils/verification.js`);
+  assert.equal(isVerifiedStatus("New"), false);
+  assert.equal(isVerifiedStatus(""), false);
+  assert.equal(isVerifiedStatus(null), false);
+  assert.equal(isVerifiedStatus("Interested"), true);
+  const page = read("../src/pages/verified-leads/index.jsx");
+  const opts = page.match(/const VERIFICATION_STATUS_OPTIONS = \[([\s\S]*?)\];/)[1];
+  assert.doesNotMatch(opts, /value: "New"/);
+  assert.match(page, /rawLeads\.filter\(\(l\) => isVerifiedStatus\(l\?\.cLeadVerificationStatus\)\)/);
+  assert.match(read("../src/pages/deals/components/DealsTable.jsx"), /isVerifiedStatus\(value\) \? \(/);
+  const card = read("../src/pages/deals/components/LeadVerificationCard.jsx");
+  assert.match(card, /\.filter\(\(\{ value \}\) => !NOT_VERIFIED_VALUES\.includes\(value\)\)/);
+  assert.match(card, /payload\[VSTATUS\] = vStatus \|\| NOT_VERIFIED_VALUES\[0\]/);
+});

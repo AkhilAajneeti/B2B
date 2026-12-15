@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import Icon from "components/AppIcon";
 import toast from "react-hot-toast";
 import { canReadField, canEditField, isLeadVerifierOnly, canSeeVerifiedLeads, isAajneetiUser } from "utils/permission";
+import { isVerifiedStatus, NOT_VERIFIED_VALUES } from "utils/verification";
 
 /**
  * Lead Verification card.
@@ -74,7 +75,8 @@ const LeadVerificationCard = ({
 
   const pick = (k) => (k in saved ? saved[k] : lead[k]);
   const sent = pick(SENT) === true;
-  const verified = pick(VSTATUS) || "";
+  // "New" is the field's default — shown as "Not set", never as a result.
+  const verified = isVerifiedStatus(pick(VSTATUS)) ? pick(VSTATUS) : "";
   const currentComment = pick(COMMENT) || "";
 
   const startEdit = () => {
@@ -86,7 +88,9 @@ const LeadVerificationCard = ({
   const save = async () => {
     if (saving) return;
     const payload = {};
-    if (canEditStatus && vStatus !== verified) payload[VSTATUS] = vStatus || null;
+    // Cleared → back to the field's "not verified" value; the enum has no
+    // empty option, so null would be rejected.
+    if (canEditStatus && vStatus !== verified) payload[VSTATUS] = vStatus || NOT_VERIFIED_VALUES[0];
     if (canEditComment && comment.trim() !== currentComment.trim()) {
       payload[COMMENT] = comment.trim();
     }
@@ -156,7 +160,9 @@ const LeadVerificationCard = ({
               <div>
                 <p className="text-xs text-muted-foreground mb-2">Verification status</p>
                 <div className="flex flex-wrap gap-2">
-                  {statusOptions.map(({ value, label }) => {
+                  {statusOptions
+                    .filter(({ value }) => !NOT_VERIFIED_VALUES.includes(value))
+                    .map(({ value, label }) => {
                     const active = vStatus === value;
                     return (
                       <button

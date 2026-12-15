@@ -37,9 +37,12 @@ export const useLeadsCount = (filters) => {
         cacheTime: 1000 * 60 * 30, // keep in memory 30 min
     });
 };
-export const useNewLeads = ({ limit, page, filters, orderBy = "createdAt", order = "desc" }) => {
+// `enabled` (default true) lets a component that is mounted but hidden — the
+// parent picker inside the task/meeting forms — skip the request until shown.
+export const useNewLeads = ({ limit, page, filters, orderBy = "createdAt", order = "desc", enabled = true }) => {
     return useQuery({
         queryKey: ["leads", limit, page, filters, orderBy, order],
+        enabled,
         queryFn: () => fetchNewLeads({ limit, page, filters, orderBy, order }),
         placeholderData: keepPreviousData,
         staleTime: 1000 * 60 * 2,
