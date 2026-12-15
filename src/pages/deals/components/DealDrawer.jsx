@@ -12,7 +12,7 @@ import { useUsers } from "hooks/useUsers";
 import { useLeadStream } from "hooks/useLeadStream";
 import { useLeadActivity, useLeadTask } from "hooks/useLeadActivity";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { canEditRecord, canEditField, canOpenPage, isLeadVerifierOnly, getStoredUser, formatUserDisplayName, isAdminOrManager } from "utils/permission";
+import { canEditRecord, canOpenPage, getStoredUser, formatUserDisplayName, isAdminOrManager } from "utils/permission";
 import ActivityDrawer from "components/ActivityDrawer";
 import { createTasks } from "services/tasks.service";
 import { useNavigate } from "react-router-dom";
@@ -338,12 +338,7 @@ const DealDrawer = ({
     status: false,
     teamId: false,
     cNextContactAt: false,
-    cLeadVerification: false,
   });
-  // "Send to verification team" — only for roles EspoCRM lets edit the field.
-  // TeleCaller never sends — they are the ones who verify.
-  const canSendToVerification =
-    canEditField("Lead", "cLeadVerification") && !isLeadVerifierOnly();
 
   const toggleMassField = (field) => {
     setMassFields((prev) => ({
@@ -845,11 +840,6 @@ const DealDrawer = ({
       payload.cNextContactAt = toEspoDateTime(formData.cNextContactAt);
 
     if (massFields.status) payload.status = formData.status;
-
-    // One-way: marks the selected leads for the verification team.
-    if (massFields.cLeadVerification && canSendToVerification) {
-      payload.cLeadVerification = true;
-    }
 
     if (massFields.teamId) {
       payload.teamId = formData.teamId;
@@ -1846,48 +1836,6 @@ const DealDrawer = ({
                       />
                     </div>
                   </div>
-
-                  {/* Send to verification team — sets cLeadVerification = true */}
-                  {canSendToVerification && (
-                    <div
-                      className={`rounded-xl border p-3 transition-colors ${massFields.cLeadVerification
-                        ? "bg-card border-rose-300 shadow-sm"
-                        : "bg-slate-50/60 border-slate-200"
-                        }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={massFields.cLeadVerification}
-                          aria-label="Send to verification team"
-                          onClick={() => toggleMassField("cLeadVerification")}
-                          className={`relative inline-flex h-6 w-10 items-center rounded-full transition-colors shrink-0 ${massFields.cLeadVerification ? "bg-[#AC2334]" : "bg-slate-300"
-                            }`}
-                        >
-                          <span
-                            className={`inline-block h-4 w-4 rounded-full bg-card shadow ring-1 ring-black/5 transition-transform ${massFields.cLeadVerification ? "translate-x-5" : "translate-x-1"
-                              }`}
-                          />
-                        </button>
-                        <span className="flex-1 min-w-0">
-                          <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                            <Icon name="BadgeCheck" size={14} className="text-emerald-600" />
-                            Send to verification team
-                          </span>
-                          <span className="block text-xs text-muted-foreground">
-                            The selected leads will be marked for lead verification.
-                          </span>
-                        </span>
-                        <span
-                          className={`text-[9px] uppercase font-semibold tracking-wider ${massFields.cLeadVerification ? "text-[#AC2334]" : "text-slate-400"
-                            }`}
-                        >
-                          {massFields.cLeadVerification ? "Will send" : "Skip"}
-                        </span>
-                      </div>
-                    </div>
-                  )}
                 </div>
 
                 {/* Footer — Cancel + maroon-gradient submit (uses

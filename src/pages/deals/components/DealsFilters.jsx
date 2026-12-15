@@ -10,7 +10,7 @@ import { useProjectOptions } from "hooks/useProjects";
 import { todayLocal } from "../../../utils/dateFilter";
 // canExportLeads gates the "Export Selected" bulk entry
 // below. Kept imported on purpose, so restoring that entry is one uncomment.
-import { isSupAdmin, isMaskedUser, canSeeStatusHistory, canExportLeads, isLeadVerifierOnly } from "utils/permission";
+import { isSupAdmin, isMaskedUser, canSeeStatusHistory, canExportLeads, isLeadVerifierOnly, canSendToVerification } from "utils/permission";
 
 // Full status list — the default the Leads page uses (it passes no override, so
 // its behaviour is unchanged). Other pages (e.g. Inactive Leads) pass a narrowed
@@ -116,6 +116,8 @@ const DealsFilters = ({
   statusOptions = DEFAULT_STATUS_OPTIONS,
   // Verified Leads filters on the verifier's status; it says so here.
   statusLabel = "Status",
+  // Pages that handle the "send-verification" bulk action opt in here.
+  allowSendToVerification = false,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [showBulkActions, setShowBulkActions] = useState(false);
@@ -141,6 +143,11 @@ const DealsFilters = ({
   // (owners/managers don't qualify). Builds the list conditionally so
   // non-admins never see the Delete button at all.
   const bulkActions = [
+    // "Send to verification team" — the aajneeti account only, on pages that
+    // handle it (Leads, Inactive Leads). Sets cLeadVerification = true.
+    ...(allowSendToVerification && canSendToVerification()
+      ? [{ value: "send-verification", label: "Send to Verification", icon: "BadgeCheck" }]
+      : []),
     // TeleCaller edits nothing in bulk (only the verification card).
     ...(isLeadVerifierOnly()
       ? []

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import Icon from "components/AppIcon";
 import toast from "react-hot-toast";
-import { canReadField, canEditField, isLeadVerifierOnly, isTeleCaller, isSupAdmin } from "utils/permission";
+import { canReadField, canEditField, isLeadVerifierOnly, canSeeVerifiedLeads, isAajneetiUser } from "utils/permission";
 
 /**
  * Lead Verification card.
@@ -43,9 +43,14 @@ const LeadVerificationCard = ({
   // TeleCaller: these two fields are the ONLY lead change open to them (the
   // lead itself is read-only for them — see canSaveLeadFields). Every other
   // role follows the lead's edit right + EspoCRM field-level ACL as before.
+  // The aajneeti account sees the card READ-ONLY (2026-12-15), whatever its
+  // lead rights — it sends leads to verification, it does not verify them.
+  const readOnly = isAajneetiUser();
   const verifier = isLeadVerifierOnly();
-  const canEditStatus = verifier || (canEditLead && canEditField("Lead", VSTATUS));
-  const canEditComment = verifier || (canEditLead && canEditField("Lead", COMMENT));
+  const canEditStatus =
+    !readOnly && (verifier || (canEditLead && canEditField("Lead", VSTATUS)));
+  const canEditComment =
+    !readOnly && (verifier || (canEditLead && canEditField("Lead", COMMENT)));
   const canEdit = canEditStatus || canEditComment;
 
   // Saved values layered over the lead snapshot, which does not refetch.
@@ -60,10 +65,11 @@ const LeadVerificationCard = ({
     setEditing(false);
   }, [lead?.id]);
 
-  // Only the TeleCaller role and admin-by-type see this card (2026-12-15).
-  // Other roles still SEND leads for verification from Mass Update; they just
-  // don't see it here.
-  if (!isTeleCaller() && !isSupAdmin()) return null;
+  // Shown to the same people as the Verified Leads page: TeleCaller role,
+  // admin by type and the aajneeti account (canSeeVerifiedLeads). Other roles
+  // still SEND leads for verification from Mass Update; they just don't see
+  // the card.
+  if (!canSeeVerifiedLeads()) return null;
   if (!lead?.id || !(canSeeSent || canSeeStatus || canSeeComment)) return null;
 
   const pick = (k) => (k in saved ? saved[k] : lead[k]);

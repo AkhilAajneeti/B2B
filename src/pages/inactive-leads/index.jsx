@@ -39,6 +39,7 @@ import {
   isMaskedUser,
   isSupAdmin,
   canExportLeads,
+  canSendToVerification,
 } from "utils/permission";
 
 /**
@@ -568,6 +569,22 @@ const InactiveLeadsPage = () => {
   // Bulk actions (shown by the filter bar once leads are selected): mass-update
   // (re-assign / bulk status), export, or delete — same as the Leads page.
   const handleBulkAction = (action) => {
+    // "Send to verification team" (aajneeti only) — a Mass Update of
+    // { cLeadVerification: true } through handleBulkUpdateLeads.
+    if (action === "send-verification") {
+      if (!canSendToVerification()) return;
+      if (!selectedDeals.length) {
+        toast.error("Select at least one lead");
+        return;
+      }
+      const n = selectedDeals.length;
+      if (!window.confirm(`Send ${n} lead${n === 1 ? "" : "s"} to the verification team?`)) return;
+      handleBulkUpdateLeads({ cLeadVerification: true }, {
+        success: (count) => `${count} lead${count === 1 ? "" : "s"} sent to the verification team`,
+      }).catch((err) => toast.error(err?.message || "Couldn't send leads to verification"));
+      return;
+    }
+
     if (action === "mass-update") {
       if (!selectedDeals.length) {
         toast.error("Select at least one lead");
@@ -645,7 +662,7 @@ const InactiveLeadsPage = () => {
     bulkDeleteMutation.mutate(deletableIds);
   };
 
-  const handleBulkUpdateLeads = async (payload) => {
+  const handleBulkUpdateLeads = async (payload, text = {}) => {
     const editableIds = selectedLeadRecords
       .filter((deal) => canEditRecord("Lead", getPermissionRecord(deal)))
       .map((deal) => deal.id);
@@ -656,7 +673,9 @@ const InactiveLeadsPage = () => {
     await Promise.all(editableIds.map((id) => updateLead(id, payload)));
     queryClient.invalidateQueries({ queryKey: ["leads"] });
     setSelectedDeals([]);
-    toast.success(`${editableIds.length} leads updated`);
+    toast.success(
+      text.success ? text.success(editableIds.length) : `${editableIds.length} leads updated`,
+    );
   };
 
   const noop = () => {};
@@ -714,6 +733,7 @@ const InactiveLeadsPage = () => {
               onClearSelection={() => setSelectedDeals([])}
               selectedCount={selectedDeals?.length}
               statusOptions={INACTIVE_STATUS_OPTIONS}
+              allowSendToVerification
               total={total}
               limit={limit}
               page={page}

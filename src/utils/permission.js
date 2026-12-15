@@ -343,7 +343,8 @@ export const canSeeTeamPerformance = () => isSupAdmin() || isOwner();
 export const isManager = () => getUserRoles().includes('manager');
 
 /**
- * TeleCaller role (2026-12-14): sees ONLY Dashboard, Leads, Settings and Help.
+ * TeleCaller role (2026-12-14): sees ONLY Dashboard, Leads, Verified Leads,
+ * Tasks (added 2026-12-15), Settings and Help.
  * The sidebar and the route guard both read `canOpenPage`, so the button and
  * the URL cannot disagree. Profile stays open (header menu, own password).
  *
@@ -351,7 +352,7 @@ export const isManager = () => getUserRoles().includes('manager');
  * "tele-caller" all match. Anyone who is ALSO admin / Owner / Manager keeps
  * their full menu: the restriction is for callers only.
  */
-const TELECALLER_PAGES = ['/', '/dashboard', '/leads', '/verified-leads', '/settings', '/help', '/profile'];
+const TELECALLER_PAGES = ['/', '/dashboard', '/leads', '/verified-leads', '/tasks', '/settings', '/help', '/profile'];
 
 export const isTeleCaller = () =>
   getUserRoles().some((r) => r.replace(/[\s_-]/g, '') === 'telecaller');
@@ -385,6 +386,17 @@ export const canSaveLeadFields = (record, payload = {}) => {
  * and it stops matching silently if the account is renamed in EspoCRM.
  */
 const VERIFIED_LEADS_USERNAMES = ['aajneeti'];
+
+/** The aajneeti account, by username (lowercased, trimmed). */
+export const isAajneetiUser = () =>
+  getStoredUser()?.username?.trim?.().toLowerCase() === 'aajneeti';
+
+/**
+ * Who may SEND leads to the verification team (2026-12-15): admin by type and
+ * the aajneeti account, via the "Send to Verification" bulk action on Leads /
+ * Inactive Leads. (It used to be a toggle inside Mass Update; removed.)
+ */
+export const canSendToVerification = () => isSupAdmin() || isAajneetiUser();
 
 export const canSeeVerifiedLeads = () => {
   const username = getStoredUser()?.username?.trim?.().toLowerCase();

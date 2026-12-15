@@ -24,10 +24,27 @@ test("the main lead edit form never sends the verification fields", () => {
   assert.doesNotMatch(list, /cLeadVerification|cLeadVerificationStatus/);
 });
 
-test("mass update can send leads to the verification team, gated by field ACL", () => {
-  assert.match(drawer, /const canSendToVerification =\s*canEditField\("Lead", "cLeadVerification"\) && !isLeadVerifierOnly\(\)/);
-  assert.match(drawer, /if \(massFields\.cLeadVerification && canSendToVerification\) \{\s*payload\.cLeadVerification = true;/);
-  assert.match(drawer, /\{canSendToVerification && \(/);
+test("Mass Update no longer carries the verification toggle", () => {
+  assert.doesNotMatch(drawer, /cLeadVerification|canSendToVerification/);
+});
+
+test("aajneeti sends leads via the bulk action — a Mass Update of { cLeadVerification: true }", () => {
+  const filters = readFileSync(fileURLToPath(new URL("../src/pages/deals/components/DealsFilters.jsx", import.meta.url)), "utf8");
+  assert.match(filters, /allowSendToVerification && canSendToVerification\(\)\s*\? \[\{ value: "send-verification"/);
+  for (const rel of ["../src/pages/deals/index.jsx", "../src/pages/inactive-leads/index.jsx"]) {
+    const page = readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+    assert.match(page, /action === "send-verification"\) \{\s*if \(!canSendToVerification\(\)\) return;/, rel);
+    assert.match(page, /handleBulkUpdateLeads\(\{ cLeadVerification: true \}/, rel);
+    assert.match(page, /<DealsFilters[\s\S]{0,900}allowSendToVerification/, rel);
+  }
+  const verified = readFileSync(fileURLToPath(new URL("../src/pages/verified-leads/index.jsx", import.meta.url)), "utf8");
+  assert.doesNotMatch(verified, /allowSendToVerification/);
+});
+
+test("aajneeti sees the card read-only", () => {
+  assert.match(card, /const readOnly = isAajneetiUser\(\);/);
+  assert.match(card, /const canEditStatus =\s*!readOnly && /);
+  assert.match(card, /const canEditComment =\s*!readOnly && /);
 });
 
 test("the card never edits cLeadVerification; the verifier writes cLeadVerificationStatus", () => {
@@ -36,9 +53,9 @@ test("the card never edits cLeadVerification; the verifier writes cLeadVerificat
   assert.doesNotMatch(card, /payload\[SENT\]/);
 });
 
-test("the card is shown to the TeleCaller role and admin type only", () => {
-  assert.match(card, /if \(!isTeleCaller\(\) && !isSupAdmin\(\)\) return null;/);
+test("the card is shown to the same people as the Verified Leads page", () => {
+  assert.match(card, /if \(!canSeeVerifiedLeads\(\)\) return null;/);
   // the gate sits after every hook, so hook order never changes
-  const gate = card.indexOf("if (!isTeleCaller() && !isSupAdmin()) return null;");
+  const gate = card.indexOf("if (!canSeeVerifiedLeads()) return null;");
   assert.ok(card.lastIndexOf("useEffect(") < gate && card.lastIndexOf("useState(") < gate);
 });

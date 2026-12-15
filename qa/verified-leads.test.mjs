@@ -48,3 +48,15 @@ test("every request is constrained to verified leads, on the verifier's status",
   const svc = read("../src/services/leads.service.js");
   assert.match(svc, /type: "in",\s*attribute: "cLeadVerificationStatus",\s*value: filters\.verificationStatus,/);
 });
+
+test("only admin type and the aajneeti account may send to verification", async () => {
+  const { canSendToVerification } = await import(`${SRC}/utils/permission.js`);
+  signIn({ type: "regular", username: " Aajneeti ", rolesNames: {} });
+  assert.equal(canSendToVerification(), true);
+  signIn({ type: "admin", rolesNames: {} });
+  assert.equal(canSendToVerification(), true);
+  for (const u of [{ type: "regular", rolesNames: { r: "Owner" } }, { type: "regular", rolesNames: { r: "Manager" } }, { type: "regular", rolesNames: { r: "TeleCaller" } }]) {
+    signIn(u);
+    assert.equal(canSendToVerification(), false, JSON.stringify(u));
+  }
+});

@@ -52,6 +52,7 @@ import {
   canDeleteRecord,
   canSaveLeadFields,
   isLeadVerifierOnly,
+  canSendToVerification,
   canExportLeads,
   getStoredUser,
   isMaskedUser,
@@ -1069,6 +1070,25 @@ const DealsPage = () => {
   // involved — this is the "I want the top 500 of what I'm looking at" case,
   // which ticking checkboxes across five pages served badly.
   const handleBulkAction = (action) => {
+    // "Send to verification team" (aajneeti only) — exactly a Mass Update of
+    // { cLeadVerification: true }: same permission check, same cross-page
+    // selection, same toasts, through handleBulkUpdateLeads.
+    if (action === "send-verification") {
+      if (!canSendToVerification()) return;
+      if (!selectedDeals.length) {
+        toast.error("Select at least one lead");
+        return;
+      }
+      const n = selectedDeals.length;
+      if (!window.confirm(`Send ${n} lead${n === 1 ? "" : "s"} to the verification team?`)) return;
+      handleBulkUpdateLeads({ cLeadVerification: true }, {
+        label: "Send to Verification",
+        loading: "Sending to verification…",
+        success: (count) => `${count} lead${count === 1 ? "" : "s"} sent to the verification team`,
+      });
+      return;
+    }
+
     if (action === "mass-update") {
       if (!selectedDeals.length) {
         toast.error("Select at least one lead");
@@ -1200,7 +1220,9 @@ const DealsPage = () => {
     setLimit(newItemsPerPage);
     setPage(1);
   };
-  const handleBulkUpdateLeads = async (payload) => {
+  // `text` lets a bulk action that IS a mass update (Send to Verification)
+  // say what it did; Mass Update itself passes nothing and reads as before.
+  const handleBulkUpdateLeads = async (payload, text = {}) => {
     try {
       const editableIds = selectedLeadRecords
         .filter((deal) => canEditRecord("Lead", getPermissionRecord(deal)))
@@ -1208,19 +1230,20 @@ const DealsPage = () => {
 
       // Same guard as the Mass Update entry point, so the drawer's submit
       // can't slip past it with a selection that changed while it was open.
-      const updateBlock = bulkBlockReason(editableIds, "Mass Update", "edit");
+      const updateBlock = bulkBlockReason(editableIds, text.label || "Mass Update", "edit");
       if (updateBlock) {
         toast.error(updateBlock);
         return;
       }
 
-      toast.loading("Updating leads...", { id: "bulk-update" });
+      toast.loading(text.loading || "Updating leads...", { id: "bulk-update" });
 
       await Promise.all(editableIds.map((id) => updateLead(id, payload)));
 
-      toast.success(`${editableIds.length} leads updated`, {
-        id: "bulk-update",
-      });
+      toast.success(
+        text.success ? text.success(editableIds.length) : `${editableIds.length} leads updated`,
+        { id: "bulk-update" },
+      );
 
       // setLeads(data.list);
       queryClient.invalidateQueries({ queryKey: ["leads"] });
@@ -1390,6 +1413,7 @@ const DealsPage = () => {
 
             {/* Filters */}
             <DealsFilters
+              allowSendToVerification
               filters={filters}
               onFiltersChange={handleFiltersChange}
               onClearFilters={handleClearFilters}

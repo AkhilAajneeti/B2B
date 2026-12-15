@@ -24,8 +24,8 @@ const signIn = (user) => {
   localStorage.setItem("login_object", JSON.stringify({ id: "u1", username: "u", ...user }));
 };
 
-const ALLOWED = ["/", "/dashboard", "/leads", "/leads/abc123", "/settings", "/help", "/profile", "/leads?x=1", "/leads/"];
-const BLOCKED = ["/inactive-leads", "/campaigns", "/pipeline", "/sitevisite", "/tasks", "/tasks/9", "/activities",
+const ALLOWED = ["/", "/dashboard", "/leads", "/leads/abc123", "/settings", "/help", "/profile", "/leads?x=1", "/leads/", "/tasks", "/tasks/9", "/verified-leads"];
+const BLOCKED = ["/inactive-leads", "/campaigns", "/pipeline", "/sitevisite", "/activities",
   "/reports", "/team-performance", "/team-members", "/import", "/emails", "/meeting", "/leadsx", "/helpdesk"];
 
 test("TeleCaller: only Dashboard, Leads, Settings, Help (+ Profile)", () => {
@@ -64,7 +64,6 @@ test("no dead-end links into pages a TeleCaller cannot open", () => {
   const alert = read("../src/pages/dashboard/components/DashboardSummaryAlert.jsx");
   assert.equal((alert.match(/!masked && canOpenPage\("\/pipeline"\) && \(/g) || []).length, 2);
   const drawer = read("../src/pages/deals/components/DealDrawer.jsx");
-  assert.match(drawer, /canOpenPage\("\/tasks"\) &&\s*navigate\("\/tasks"/);
   assert.match(drawer, /canOpenPage\("\/meeting"\) &&\s*navigate\("\/meeting"/);
 });
 
