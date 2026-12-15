@@ -35,9 +35,13 @@ export const canEntity = (entity, action = "read") => {
 };
 
 export const canRead = (entity) => canEntity(entity, "read");
-// TeleCaller never creates leads (2026-12-15). Every other role: ACL as before.
+// TeleCaller never creates leads or tasks (2026-12-15) — they may still see
+// and update tasks. Every other role: ACL as before.
+const TELECALLER_NO_CREATE = ["Lead", "Task"];
 export const canCreate = (entity) =>
-  entity === "Lead" && isLeadVerifierOnly() ? false : canEntity(entity, "create");
+  TELECALLER_NO_CREATE.includes(entity) && isLeadVerifierOnly()
+    ? false
+    : canEntity(entity, "create");
 export const canEdit = (entity) => canEntity(entity, "edit");
 export const canDelete = (entity) => canEntity(entity, "delete");
 

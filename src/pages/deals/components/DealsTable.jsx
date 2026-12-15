@@ -5,7 +5,7 @@ import Button from "../../../components/ui/Button";
 import { Checkbox } from "../../../components/ui/Checkbox";
 import Tooltip from "../../../components/ui/Tooltip";
 import QuickEditSheet from "./QuickEditSheet";
-import { isMaskedUser, canSeeStatusHistory } from "utils/permission";
+import { isMaskedUser, canSeeStatusHistory, isLeadVerifierOnly } from "utils/permission";
 import { toDialNumber, toWhatsappNumber } from "utils/phone";
 
 const DealsTable = ({
@@ -426,6 +426,10 @@ const DealsTable = ({
   // silently shears the table: loading rows wider than the header, and the
   // "No leads available" cell spanning past the end of the row.
   const DATA_COLUMNS = masked ? 6 : 7;
+  // TeleCaller (2026-12-15): the Assigned User column is replaced — same
+  // slot, so the column count above is unchanged — by the verifier's status
+  // (cLeadVerificationStatus), as a coloured pill like the Status column.
+  const verifierView = isLeadVerifierOnly();
   const COLUMN_COUNT = DATA_COLUMNS + 2; // + checkbox + actions
 
   const SkeletonRow = () => (
@@ -498,7 +502,7 @@ const DealsTable = ({
                   Unconditional, so no COLUMN_COUNT branch depends on it. */}
               <th className="text-left px-4 py-3">
                 <span className="text-sm font-medium text-foreground whitespace-nowrap">
-                  Assigned User
+                  {verifierView ? "Verification Status" : "Assigned User"}
                 </span>
               </th>
               <th className="w-24 px-4 py-3">
@@ -664,9 +668,26 @@ const DealsTable = ({
                     </div>
                   </td>
 
-                  {/* Assigned User — every account, see the <th> above. */}
+                  {/* Assigned User — every account, see the <th> above —
+                      except a TeleCaller, who sees the verification status
+                      in this slot instead. */}
                   <td className="px-4 py-4">
-                    {deal?.assignedUserName ? (
+                    {verifierView ? (
+                      deal?.cLeadVerificationStatus ? (
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 font-medium rounded-full text-sm whitespace-nowrap ${getStageColor(
+                            deal.cLeadVerificationStatus,
+                          )}`}
+                        >
+                          {deal.cLeadVerificationStatus}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200 whitespace-nowrap">
+                          <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                          Not verified
+                        </span>
+                      )
+                    ) : deal?.assignedUserName ? (
                       <div className="inline-flex items-center gap-2 pl-1 pr-2.5 py-0.5 rounded-full bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-colors max-w-full">
                         <span
                           className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0"
@@ -858,7 +879,20 @@ const DealsTable = ({
                           desktop column. The mobile card is a separate render
                           of the same row, so leaving this gated would hide it
                           from anyone on a phone while the table showed it. */}
-                      {deal?.assignedUserName && (
+                      {/* TeleCaller: the verification status instead. */}
+                      {verifierView && (
+                        <div className="flex items-center gap-1.5 text-xs">
+                          <Icon name="BadgeCheck" size={12} className="text-muted-foreground" />
+                          {deal?.cLeadVerificationStatus ? (
+                            <span className={`px-2 py-0.5 rounded-full font-medium ${getStageColor(deal.cLeadVerificationStatus)}`}>
+                              {deal.cLeadVerificationStatus}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">Not verified</span>
+                          )}
+                        </div>
+                      )}
+                      {!verifierView && deal?.assignedUserName && (
                         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                           <Icon name="User2" size={12} />
                           <span className="truncate capitalize">

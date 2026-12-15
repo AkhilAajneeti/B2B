@@ -59,3 +59,13 @@ test("the card is shown to the same people as the Verified Leads page", () => {
   const gate = card.indexOf("if (!canSeeVerifiedLeads()) return null;");
   assert.ok(card.lastIndexOf("useEffect(") < gate && card.lastIndexOf("useState(") < gate);
 });
+
+test("TeleCaller's leads table shows Verification Status in place of Assigned User", () => {
+  const table = readFileSync(fileURLToPath(new URL("../src/pages/deals/components/DealsTable.jsx", import.meta.url)), "utf8");
+  assert.match(table, /const verifierView = isLeadVerifierOnly\(\);/);
+  assert.match(table, /\{verifierView \? "Verification Status" : "Assigned User"\}/);
+  assert.match(table, /verifierView \? \(\s*deal\?\.cLeadVerificationStatus \? \(/);
+  assert.match(table, /getStageColor\(\s*deal\.cLeadVerificationStatus,?\s*\)/);
+  // same slot, so the column count is unchanged
+  assert.match(table, /const DATA_COLUMNS = masked \? 6 : 7;/);
+});

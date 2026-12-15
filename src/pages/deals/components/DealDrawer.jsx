@@ -12,7 +12,7 @@ import { useUsers } from "hooks/useUsers";
 import { useLeadStream } from "hooks/useLeadStream";
 import { useLeadActivity, useLeadTask } from "hooks/useLeadActivity";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { canEditRecord, canOpenPage, getStoredUser, formatUserDisplayName, isAdminOrManager } from "utils/permission";
+import { canEditRecord, canCreate, canOpenPage, getStoredUser, formatUserDisplayName, isAdminOrManager } from "utils/permission";
 import ActivityDrawer from "components/ActivityDrawer";
 import { createTasks } from "services/tasks.service";
 import { useNavigate } from "react-router-dom";
@@ -3120,6 +3120,8 @@ const DealDrawer = ({
                         <h3 className="text-lg font-medium text-foreground">
                           Recent Task
                         </h3>
+                        {/* Hidden where tasks may not be created (TeleCaller). */}
+                        {canCreate("Task") && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -3129,6 +3131,7 @@ const DealDrawer = ({
                           <Icon name="Plus" size={16} className="mr-1" />
                           Create first task
                         </Button>
+                        )}
                       </div>
                       <div className="space-y-4">
 
@@ -3518,6 +3521,7 @@ const DealDrawer = ({
             teamIds: deal?.teamsIds,
           }}
           onCreate={async (payload) => {
+            if (!canCreate("Task")) throw new Error("You do not have permission to create tasks");
             await createTasks(payload);
 
             queryClient.invalidateQueries({

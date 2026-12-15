@@ -106,7 +106,7 @@ describe("TeleCaller cannot create leads", async () => {
   test("canCreate('Lead') is false only for a TeleCaller", () => {
     signIn({ type: "regular", rolesNames: { r: "TeleCaller" } }); acl();
     assert.equal(canCreate("Lead"), false);
-    assert.equal(canCreate("Task"), true);
+    assert.equal(canCreate("Task"), false); // tasks: view + update only (2026-12-15)
     signIn({ type: "regular", rolesNames: { r: "Calling" } }); acl();
     assert.equal(canCreate("Lead"), true);
   });
@@ -123,4 +123,22 @@ test("the old cVerificationStatus field is not writable by a TeleCaller", async 
   signIn({ type: "regular", rolesNames: { r: "TeleCaller" } });
   assert.equal(canSaveLeadFields({ id: "L1" }, { cVerificationStatus: "New" }), false);
   assert.equal(canSaveLeadFields({ id: "L1" }, { cLeadVerificationStatus: "New" }), true);
+});
+
+test("TeleCaller cannot create tasks, but other roles can", async () => {
+  const { canCreate, canEditRecord } = await import(`${SRC}/utils/permission.js`);
+  const acl = () => localStorage.setItem("acl", JSON.stringify({ table: { Task: { create: "yes", edit: "all", read: "all" }, Call: { create: "yes" } } }));
+  signIn({ type: "regular", rolesNames: { r: "TeleCaller" } }); acl();
+  assert.equal(canCreate("Task"), false);
+  assert.equal(canEditRecord("Task", { id: "T1" }), true, "TeleCaller still updates tasks");
+  assert.equal(canCreate("Call"), true, "other entities untouched");
+  signIn({ type: "regular", rolesNames: { r: "Calling" } }); acl();
+  assert.equal(canCreate("Task"), true);
+  const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+  const drawer = read("../src/pages/deals/components/DealDrawer.jsx");
+  assert.match(drawer, /\{canCreate\("Task"\) && \(\s*<Button[\s\S]{0,900}Create first task/);
+  assert.match(drawer, /if \(!canCreate\("Task"\)\) throw new Error/);
+  const tasks = read("../src/pages/tasks/index.jsx");
+  assert.match(tasks, /const handleAddLeads = \(\) => \{\s*if \(!canCreateTask\) return;/);
+  assert.match(tasks, /const handleCreateLead = async \(payload\) => \{\s*if \(!canCreateTask\) \{/);
 });

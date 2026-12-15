@@ -130,6 +130,7 @@ const TaskPage = () => {
   };
 
   const handleAddLeads = () => {
+    if (!canCreateTask) return; // e.g. TeleCaller: tasks are view + update only
     setSelectedDeal(null);
     setMode("add");
     setIsDrawerOpen(true);
@@ -146,6 +147,10 @@ const TaskPage = () => {
   };
 
   const handleCreateLead = async (payload) => {
+    if (!canCreateTask) {
+      toast.error("You do not have permission to create tasks");
+      return;
+    }
     try {
       await createTasks(payload); // API
       queryClient.invalidateQueries(["tasks"]);
