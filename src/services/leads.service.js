@@ -609,6 +609,17 @@ export const fetchNewLeads = async ({
     });
   }
 
+  // Verified Leads page: the verifier's status (cLeadVerificationStatus),
+  // never the lead's own status. `in` with an explicit list rather than
+  // `isNotNull`, so an empty-string value never counts as "verified".
+  if (Array.isArray(filters.verificationStatus) && filters.verificationStatus.length > 0) {
+    where.push({
+      type: "in",
+      attribute: "cLeadVerificationStatus",
+      value: filters.verificationStatus,
+    });
+  }
+
   if (filters.status) {
     // Status is now multi-select — rep can pick e.g. ["Interested",
     // "Follow up"]. EspoCRM exposes an `in` operator that matches any

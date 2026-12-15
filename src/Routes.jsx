@@ -9,6 +9,7 @@ import {
   canSeeTeamPerformance,
   isElevated,
   canManageTeamMembers,
+  canSeeVerifiedLeads,
   isSupAdmin,
 } from "utils/permission";
 import AppLayout from "components/ui/AppLayout";
@@ -28,6 +29,7 @@ const Settings        = lazy(() => import("./pages/settings"));
 const IntegrationsPage = lazy(() => import("./pages/integrations"));
 const DealsPage       = lazy(() => import("./pages/deals"));
 const InactiveLeadsPage = lazy(() => import("./pages/inactive-leads"));
+const VerifiedLeadsPage = lazy(() => import("./pages/verified-leads"));
 const EmailsPage      = lazy(() => import("./pages/emails"));
 const Reports         = lazy(() => import("./pages/reports"));
 const TeamPerformance = lazy(() => import("./pages/team-performance"));
@@ -116,6 +118,16 @@ const Routes = () => {
               element={<DealsPage />}
             />
 
+            {/* TeleCaller, admin type and the aajneeti account — the same
+                predicate as the sidebar entry. */}
+            <Route
+              path="/verified-leads"
+              element={
+                <ProtectedRoute allow={canSeeVerifiedLeads}>
+                  <VerifiedLeadsPage />
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="/inactive-leads"
               element={<InactiveLeadsPage />}

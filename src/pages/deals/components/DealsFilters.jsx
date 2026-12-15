@@ -114,6 +114,8 @@ const DealsFilters = ({
   onClearSelection,
   toggleAnalytics,
   statusOptions = DEFAULT_STATUS_OPTIONS,
+  // Verified Leads filters on the verifier's status; it says so here.
+  statusLabel = "Status",
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [showBulkActions, setShowBulkActions] = useState(false);
@@ -416,7 +418,7 @@ const DealsFilters = ({
       filters.status.forEach((s) => {
         pills.push({
           key: `status-${s}`,
-          label: "Status",
+          label: statusLabel,
           value: s,
           onRemove: () =>
             handleFilterChange(
@@ -429,7 +431,7 @@ const DealsFilters = ({
       // Legacy string shape (saved tabState from before multi-select).
       pills.push({
         key: "status",
-        label: "Status",
+        label: statusLabel,
         value: filters.status,
         onRemove: () => handleFilterChange("status", []),
       });
@@ -783,7 +785,7 @@ const DealsFilters = ({
         />
 
         <Select
-          placeholder="Status"
+          placeholder={statusLabel}
           options={statusOptions}
           // Multi-select — rep can pick more than one status (e.g.
           // Interested + Follow up) without losing the other one.

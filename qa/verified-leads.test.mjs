@@ -1,0 +1,50 @@
+/**
+ * Verified Leads page — who sees it, and that it only ever asks for leads
+ * whose cLeadVerificationStatus is set.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const map = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (map.has(k) ? map.get(k) : null),
+  setItem: (k, v) => map.set(k, String(v)),
+  removeItem: (k) => map.delete(k),
+  clear: () => map.clear(),
+};
+globalThis.window = { localStorage: globalThis.localStorage };
+const SRC = new URL("../src", import.meta.url).href;
+const { canSeeVerifiedLeads, canOpenPage } = await import(`${SRC}/utils/permission.js`);
+const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+const signIn = (u) => { map.clear(); localStorage.setItem("login_object", JSON.stringify({ id: "u1", username: "someone", ...u })); };
+
+test("visible to TeleCaller, admin type and the aajneeti account only", () => {
+  signIn({ type: "regular", rolesNames: { r: "TeleCaller" } });
+  assert.equal(canSeeVerifiedLeads(), true);
+  assert.equal(canOpenPage("/verified-leads"), true, "TeleCaller page allow-list includes it");
+  signIn({ type: "admin", rolesNames: {} });
+  assert.equal(canSeeVerifiedLeads(), true);
+  signIn({ type: "regular", username: "Aajneeti", rolesNames: {} });
+  assert.equal(canSeeVerifiedLeads(), true);
+  for (const r of ["Owner", "Manager", "Calling"]) {
+    signIn({ type: "regular", rolesNames: { r } });
+    assert.equal(canSeeVerifiedLeads(), false, r);
+  }
+});
+
+test("route and sidebar share the predicate", () => {
+  assert.match(read("../src/Routes.jsx"), /path="\/verified-leads"\s*element=\{\s*<ProtectedRoute allow=\{canSeeVerifiedLeads\}>/);
+  assert.match(read("../src/components/ui/Sidebar.jsx"), /path: "\/verified-leads",[\s\S]{0,80}canSee: canSeeVerifiedLeads/);
+});
+
+test("every request is constrained to verified leads, on the verifier's status", () => {
+  const page = read("../src/pages/verified-leads/index.jsx");
+  assert.match(page, /base\.verificationStatus = picked\.length > 0 \? picked : VERIFICATION_STATUSES;\s*delete base\.status;/);
+  assert.match(page, /filters: filtersForBackend,/);
+  assert.match(page, /statusLabel="Verification Status"/);
+  assert.match(page, /canSaveLeadFields\(getPermissionRecord\(record\), payload\)/);
+  const svc = read("../src/services/leads.service.js");
+  assert.match(svc, /type: "in",\s*attribute: "cLeadVerificationStatus",\s*value: filters\.verificationStatus,/);
+});

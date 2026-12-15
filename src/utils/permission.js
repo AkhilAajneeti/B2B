@@ -351,7 +351,7 @@ export const isManager = () => getUserRoles().includes('manager');
  * "tele-caller" all match. Anyone who is ALSO admin / Owner / Manager keeps
  * their full menu: the restriction is for callers only.
  */
-const TELECALLER_PAGES = ['/', '/dashboard', '/leads', '/settings', '/help', '/profile'];
+const TELECALLER_PAGES = ['/', '/dashboard', '/leads', '/verified-leads', '/settings', '/help', '/profile'];
 
 export const isTeleCaller = () =>
   getUserRoles().some((r) => r.replace(/[\s_-]/g, '') === 'telecaller');
@@ -376,6 +376,20 @@ export const canSaveLeadFields = (record, payload = {}) => {
     return keys.length > 0 && keys.every((k) => LEAD_VERIFIER_FIELDS.includes(k));
   }
   return canEntityRecord('Lead', 'edit', record);
+};
+
+/**
+ * Verified Leads page (2026-12-15): TeleCaller role, admin by type, and the
+ * "aajneeti" account by name. Sidebar entry and route share this predicate.
+ * The username list follows the STATUS_HISTORY_USERNAMES pattern: lowercase,
+ * and it stops matching silently if the account is renamed in EspoCRM.
+ */
+const VERIFIED_LEADS_USERNAMES = ['aajneeti'];
+
+export const canSeeVerifiedLeads = () => {
+  const username = getStoredUser()?.username?.trim?.().toLowerCase();
+  if (username && VERIFIED_LEADS_USERNAMES.includes(username)) return true;
+  return isTeleCaller() || isSupAdmin();
 };
 
 export const canOpenPage = (path = '/') => {

@@ -35,6 +35,7 @@ const TITLES = {
   "/login": "Sign In",
   "/leads": "Leads",
   "/inactive-leads": "Inactive Leads",
+  "/verified-leads": "Verified Leads",
   "/campaigns": "My Projects",
   "/project": "Projects",
   "/pipeline": "Pipeline",

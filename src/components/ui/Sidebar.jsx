@@ -8,6 +8,7 @@ import {
   isMaskedUser,
   canManageTeamMembers,
   canOpenPage,
+  canSeeVerifiedLeads,
   canSeeTeamPerformance,
 } from "../../utils/permission";
 import Diya from "../festive/Diya";
@@ -39,6 +40,12 @@ const NAV_ICON_STYLES = {
     row: "hover:bg-rose-50",
     tile: "group-hover:bg-rose-100",
     bar: "bg-rose-500",
+  },
+  "/verified-leads": {
+    icon: "text-emerald-500 dark:text-emerald-400",
+    row: "hover:bg-emerald-50",
+    tile: "group-hover:bg-emerald-100",
+    bar: "bg-emerald-500",
   },
   "/inactive-leads": {
     icon: "text-slate-400",
@@ -177,6 +184,7 @@ const SIDEBAR_GRADIENT_BG = [
 const NAV_SECTIONS = {
   "/dashboard": "Work",
   "/leads": "Work",
+  "/verified-leads": "Work",
   "/inactive-leads": "Work",
   "/campaigns": "Work",
   "/pipeline": "Work",
@@ -255,6 +263,16 @@ const Sidebar = ({ isOpen = false, onClose }) => {
       path: "/leads",
       icon: "Target",
 
+    },
+    {
+      // Leads the verification team has checked (cLeadVerificationStatus set).
+      // TeleCaller, admin type and the aajneeti account — same predicate as
+      // the route.
+      label: "Verified Leads",
+      path: "/verified-leads",
+      icon: "BadgeCheck",
+      badge: null,
+      canSee: canSeeVerifiedLeads,
     },
     {
       label: "Inactive Leads",
