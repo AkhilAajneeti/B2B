@@ -1978,7 +1978,7 @@ const DealDrawer = ({
                                   ) : (
                                     <p className="text-sm text-muted-foreground">None</p>
                                   )}
-                                  {canEditDeal(deal) && (
+                                  {canEditDeal(deal) && !isAajneetiUser() && (
                                     <button
                                       type="button"
                                       onClick={() => startInlineEdit("status", inlineStatus || "New")}
@@ -2428,7 +2428,7 @@ const DealDrawer = ({
                                 <p className="text-xs text-muted-foreground">
                                   Description
                                 </p>
-                                {inlineField !== "description" && canEditDeal(deal) && (
+                                {inlineField !== "description" && canEditDeal(deal) && !isAajneetiUser() && (
                                   <button
                                     type="button"
                                     onClick={() => startInlineEdit("description", inlineDescription)}

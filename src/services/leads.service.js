@@ -1339,8 +1339,57 @@ export const fetchLeadsByIds = async (ids = []) => {
   return all;
 };
 
+/**
+ * What a restricted (masked) account — the aajneeti account — receives when it
+ * opens ONE lead. GET /Lead/{id} returns the whole record, so the drawer's
+ * network response carried the description, email and phone the UI hides
+ * (2026-12-17). The detail is fetched through the list endpoint instead, with
+ * this whitelist, the same proven route the export uses (select + id filter).
+ * Deliberately absent: description, phoneNumber, emailAddress, cWhatsapp.
+ *
+ * NOT access control: the token can still ask for more with curl. Only
+ * field-level Read = no in the EspoCRM role closes that.
+ */
+const MASKED_DETAIL_SELECT = [
+  MASKED_LEAD_SELECT,
+  "cClientNomen",
+  "cPreference",
+  "cLeatReceivedAt",
+  "cSiteVisitAt",
+  "cProjectType",
+  "cProjectLocation",
+  "cProjectBudget",
+  "modifiedAt",
+  "createdByName",
+  "modifiedByName",
+  "cLeadVerification",
+  "cLeadVerificationComment",
+].join(",");
+
 export const fetchLeadsById = async (id) => {
   const token = localStorage.getItem("auth_token");
+
+  if (isMaskedUser()) {
+    const params = new URLSearchParams();
+    params.append("maxSize", "1");
+    params.append("offset", "0");
+    params.append("select", MASKED_DETAIL_SELECT);
+    params.append("whereGroup[0][type]", "equals");
+    params.append("whereGroup[0][attribute]", "id");
+    params.append("whereGroup[0][value]", id);
+    const res = await fetch(`${API_BASE_URL}/Lead?${params.toString()}`, {
+      method: "GET",
+      headers: { "Content-Type": "application/json", token },
+    });
+    if (!res.ok) {
+      if (res.status === 401) handleUnauthorized();
+      throw new Error("Failed to fetch lead");
+    }
+    const data = await res.json();
+    const lead = data?.list?.[0];
+    if (!lead) throw new Error("Lead not found");
+    return lead;
+  }
 
   const res = await fetch(`${API_BASE_URL}/Lead/${id}`, {
     method: "GET",
