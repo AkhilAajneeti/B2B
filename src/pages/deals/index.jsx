@@ -223,7 +223,8 @@ const DealsPage = () => {
   );
   const filtersForBackend = useMemo(() => {
     const base =
-      filters.team && filterTeamUserIds !== null
+      // Not for a TeleCaller: their Client filter is `teams linkedWith`.
+      filters.team && filterTeamUserIds !== null && !isLeadVerifierOnly()
         ? { ...filters, _teamUserIds: filterTeamUserIds }
         : { ...filters };
     const statusArr = filters.status || [];
@@ -696,8 +697,10 @@ const DealsPage = () => {
     // canSaveLeadFields = record edit right, or (TeleCaller) a payload made
     // only of the verification fields.
     if (record && !canSaveLeadFields(getPermissionRecord(record), payload)) {
-      toast.error("You do not have permission to edit this lead");
-      return;
+      // THROWN, not toasted-and-returned: callers (the drawer, the inline
+      // editors, the Lead Verification card) show the message themselves, and
+      // a silent return let the card report "saved" for a refused save.
+      throw new Error("You do not have permission to edit this lead");
     }
 
     await updateLead(id, payload);

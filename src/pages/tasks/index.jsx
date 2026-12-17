@@ -32,7 +32,9 @@ const TaskPage = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(25);
   const [mode, setMode] = useState("view");
-  const [limit, setLimit] = useState(20);
+  // 25, not 20: the page-size dropdown offers 10/25/50/100, and 20 matched
+  // none of them, so it showed a size the table was not using.
+  const [limit, setLimit] = useState(25);
   const [page, setPage] = useState(1);
   const canCreateTask = canCreate("Task");
   const canEditTask = canEdit("Task");
@@ -233,9 +235,19 @@ const TaskPage = () => {
     try {
       toast.loading("Updating tasks...", { id: "bulk-update" });
 
-      await Promise.all(ids.map((id) => updateTasks(id, payload)));
+      // allSettled, not all: with a cross-page selection some tasks may be
+      // refused (e.g. not the user's own) while others save. Report both
+      // honestly instead of "failed" over a half-applied update.
+      const results = await Promise.allSettled(ids.map((id) => updateTasks(id, payload)));
+      const failed = results.filter((r) => r.status === "rejected").length;
       queryClient.invalidateQueries(["tasks"]);
-      toast.success(`${ids.length} tasks updated`, { id: "bulk-update" });
+      if (failed === 0) {
+        toast.success(`${ids.length} tasks updated`, { id: "bulk-update" });
+      } else if (failed < ids.length) {
+        toast.error(`${ids.length - failed} tasks updated, ${failed} could not be updated`, { id: "bulk-update" });
+      } else {
+        toast.error("Mass update failed", { id: "bulk-update" });
+      }
       clearSelection();
     } catch (err) {
       console.error(err);
@@ -322,14 +334,11 @@ const TaskPage = () => {
 
   const handleSelectAll = (isSelected) => {
     if (isSelected) {
-      const currentPageDeals = leads
-        ?.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)
-        ?.map((deal) => deal?.id);
+      // `leads` IS the server page (size `limit`), so every row of it.
+      const currentPageDeals = leads?.map((deal) => deal?.id);
       setSelectedDeals([...new Set([...selectedDeals, ...currentPageDeals])]);
     } else {
-      const currentPageDeals = leads
-        ?.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)
-        ?.map((deal) => deal?.id);
+      const currentPageDeals = leads?.map((deal) => deal?.id);
       setSelectedDeals(
         selectedDeals?.filter((id) => !currentPageDeals?.includes(id)),
       );
@@ -579,8 +588,11 @@ const TaskPage = () => {
               onDealClick={handleDealClick}
               sortConfig={sortConfig}
               onSort={handleSort}
-              currentPage={currentPage}
-              itemsPerPage={itemsPerPage}
+              // The list is already one server page (size `limit`); the table
+              // must show all of it. Passing the old 1/25 hid rows 26+ when
+              // 50 or 100 per page was chosen.
+              currentPage={1}
+              itemsPerPage={limit}
               onDelete={handleDeleteLead}
               isLoading={loading}
               canEdit={canEditTask}
@@ -592,7 +604,7 @@ const TaskPage = () => {
               currentPage={page}
               totalPages={totalPages}
               totalItems={total}
-              itemsPerPage={itemsPerPage}
+              itemsPerPage={limit}
               onPageChange={(p) => setPage(p)}
               onItemsPerPageChange={(newLimit) => {
                 setLimit(newLimit);

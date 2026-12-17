@@ -165,6 +165,9 @@ const Header = ({ onMenuToggle, isSidebarOpen = false }) => {
   // so we can tell the very first server value apart from a live increase.
   const prevCountRef = useRef(null);
   const audioCtxRef = useRef(null);
+  // True when notifications were already unread at page load: their chime is
+  // played on the first user gesture (see the unlock effect).
+  const pendingChimeRef = useRef(false);
   const [bellRinging, setBellRinging] = useState(false);
   // Holds the current shake's stop-timer so overlapping triggers don't leave
   // the bell stuck ringing.
@@ -242,8 +245,10 @@ const Header = ({ onMenuToggle, isSidebarOpen = false }) => {
     if (count <= 0) return; // all read → nothing to shake about
     if (prev === null) {
       // First server value this session and there are unread notifications —
-      // shake to draw attention, but without sound (not a live arrival).
+      // shake now; the chime waits for the user's first click/keypress,
+      // because browsers refuse audio on a page nobody has touched yet.
       triggerRing(false);
+      pendingChimeRef.current = true;
     } else if (count > prev) {
       // A genuinely new notification arrived while the page was open — shake
       // and play the chime.
@@ -252,17 +257,49 @@ const Header = ({ onMenuToggle, isSidebarOpen = false }) => {
   }, [data, count]);
 
   // Reminder: every 30 minutes, as long as there are still unread
-  // notifications (count > 0), shake the bell again (silently) so it doesn't
+  // notifications (count > 0), shake the bell again (with the chime) so it doesn't
   // get forgotten. Stops on its own once everything is read. Set up once; reads
   // the live count via a ref.
   useEffect(() => {
     const THIRTY_MIN = 30 * 60 * 1000;
     const id = setInterval(() => {
       if (countRef.current > 0) {
-        triggerRing(false);
+        // Chimes too (2026-12-17): every shake of the bell is heard. If no
+        // gesture has unlocked audio yet, the chime waits for the first one.
+        triggerRing(true);
+        if (!audioCtxRef.current || audioCtxRef.current.state !== "running") {
+          pendingChimeRef.current = true;
+        }
       }
     }, THIRTY_MIN);
     return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Unlock audio on the first user gesture (browsers block it until then), and
+  // play the chime owed for notifications that were already unread at load.
+  useEffect(() => {
+    const unlock = () => {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) {
+          if (!audioCtxRef.current) audioCtxRef.current = new Ctx();
+          if (audioCtxRef.current.state === "suspended") audioCtxRef.current.resume();
+        }
+      } catch {
+        /* audio unavailable — nothing to unlock */
+      }
+      if (pendingChimeRef.current && countRef.current > 0) playChime();
+      pendingChimeRef.current = false;
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

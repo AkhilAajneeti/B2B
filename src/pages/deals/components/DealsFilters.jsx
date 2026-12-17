@@ -673,7 +673,9 @@ const DealsFilters = ({
           saturation. Destructive actions get a rose treatment so reps
           don't fire delete by accident; Mass Update keeps the neutral
           white-on-violet pill. */}
-      {selectedCount > 0 && (
+      {/* No bar when no action is open to this user (e.g. TeleCaller):
+          "Pick an action" over an empty row is a dead end. */}
+      {selectedCount > 0 && bulkActions.length > 0 && (
         <div className="relative px-4 sm:px-5 py-3 bg-gradient-to-r from-violet-100/80 via-fuchsia-100/70 to-pink-100/80 border-b border-violet-200/60">
           <div className="relative flex flex-wrap items-center justify-between gap-3">
             {/* min-w-0 so this block can shrink: a flex child defaults to

@@ -25,7 +25,42 @@
  * Returns a single condition object (not an array) so it can be composed into
  * a larger `or` group across many campaigns.
  */
+/**
+ * A DEFAULT project — `projectNomen` empty or the literal "Default" (what the
+ * form saves when no project nomen is given) — is the CLIENT's catch-all: the
+ * client runs several projects, so it counts every lead of that client.
+ *
+ * Its `name` is NOT a project token. A Default project is created under the
+ * client's name, so matching leads on `cProject = name` found nothing and the
+ * card read 0 for a client with leads (2026-12-16).
+ */
+export const isDefaultProject = (project = {}) => {
+  const nomen = (project.projectNomen || "").trim().toLowerCase();
+  return !nomen || nomen === "default";
+};
+
+/** Client-level condition for a Default project; null if no client label. */
+const defaultProjectCondition = (project = {}) => {
+  // The client label, else the project's own name: a Default project is
+  // created with the client's name, so that IS the client nomen when the
+  // clientNomen field was left empty.
+  const client = (project.clientNomen || project.name || "").trim();
+  if (!client || client === "Default") return null;
+  return { type: "equals", attribute: "cClientNomen", value: client };
+};
+
 export const projectLeadCondition = (project = {}) => {
+  // Default project → every lead of the client (see isDefaultProject).
+  if (isDefaultProject(project)) {
+    return (
+      defaultProjectCondition(project) || {
+        type: "equals",
+        attribute: "id",
+        value: "__no_project_scope__",
+      }
+    );
+  }
+
   // THE PAIR IS THE IDENTITY — the same rule DealDrawer already uses to find a
   // lead's campaign for the WhatsApp template:
   //
@@ -119,6 +154,10 @@ export const projectsLeadScope = (projects = []) => {
 const PROJECT_LEAD_ATTRIBUTES = ["cProject", "cProjectName", "cProjectNomen"];
 
 export const projectExactLeadCondition = (project = {}) => {
+  // A Default project picked in a filter means "this client's leads" — the
+  // same rule as the cards (projectLeadCondition), so filter and card agree.
+  if (isDefaultProject(project)) return defaultProjectCondition(project);
+
   const tokens = [];
   const seen = new Set();
   for (const raw of [project.projectNomen, project.name]) {

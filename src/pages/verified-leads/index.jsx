@@ -203,7 +203,8 @@ const VerifiedLeadsPage = () => {
   // not filtered here.
   const filtersForBackend = useMemo(() => {
     const base =
-      filters.team && filterTeamUserIds !== null
+      // Not for a TeleCaller: their Client filter is `teams linkedWith`.
+      filters.team && filterTeamUserIds !== null && !isLeadVerifierOnly()
         ? { ...filters, _teamUserIds: filterTeamUserIds }
         : { ...filters };
     const picked = (filters.status || []).filter((s) =>
@@ -544,8 +545,8 @@ const VerifiedLeadsPage = () => {
     // Same gate as the Leads page: edit right, or (TeleCaller) a payload made
     // only of the verification fields — the Lead Verification card saves here.
     if (record && !canSaveLeadFields(getPermissionRecord(record), payload)) {
-      toast.error("You do not have permission to edit this lead");
-      return;
+      // Thrown, not toasted-and-returned — see the Leads page.
+      throw new Error("You do not have permission to edit this lead");
     }
     await updateLead(id, payload);
     queryClient.invalidateQueries({ queryKey: ["leads"] });

@@ -205,3 +205,46 @@ test("TeleCaller's Client filter goes on the lead's own team (linkedWith teams)"
     assert.match(read(rel), /useTeamUsers\(\s*isLeadVerifierOnly\(\) \? null : filters\.team,\s*\)/, rel);
   }
 });
+
+describe("final QA fixes (2026-12-15)", () => {
+  const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+  test("TeleCaller task save never sends the locked fields", () => {
+    const d = read("../src/pages/tasks/components/DealDrawer.jsx");
+    assert.match(d, /if \(limited && mode !== "add"\) \{\s*\[\s*"assignedUserId",\s*"teamsIds",\s*"dateStart",\s*"dateEnd",\s*"parentType",\s*"parentId",\s*"attachmentsIds",\s*"reminders",\s*\]\.forEach\(\(k\) => delete payload\[k\]\);/);
+  });
+  test("analytics uses the same TeleCaller client rule as the list", () => {
+    assert.match(read("../src/pages/deals/services/analyticsService.js"), /if \(filters\.team && isLeadVerifierOnly\(\)\) \{\s*where\.push\(\{ type: "linkedWith", attribute: "teams", value: \[filters\.team\] \}\);/);
+    for (const rel of ["../src/pages/deals/index.jsx", "../src/pages/verified-leads/index.jsx"]) {
+      assert.match(read(rel), /filters\.team && filterTeamUserIds !== null && !isLeadVerifierOnly\(\)/, rel);
+    }
+  });
+  test("a refused lead save throws, so no caller reports success", () => {
+    for (const rel of ["../src/pages/deals/index.jsx", "../src/pages/verified-leads/index.jsx"]) {
+      assert.match(read(rel), /!canSaveLeadFields\(getPermissionRecord\(record\), payload\)\) \{[\s\S]{0,400}throw new Error\("You do not have permission to edit this lead"\);/, rel);
+    }
+  });
+  test("tasks table shows the whole server page; mass update reports partial failures", () => {
+    const t = read("../src/pages/tasks/index.jsx");
+    assert.match(t, /currentPage=\{1\}\s*itemsPerPage=\{limit\}/);
+    assert.match(t, /Promise\.allSettled\(ids\.map\(\(id\) => updateTasks\(id, payload\)\)\)/);
+  });
+  test("no empty bulk-action bar", () => {
+    assert.match(read("../src/pages/deals/components/DealsFilters.jsx"), /\{selectedCount > 0 && bulkActions\.length > 0 && \(/);
+  });
+});
+
+test("notification bell: polls, chimes on new ones, and on first gesture for ones already unread", () => {
+  const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+  const hook = read("../src/hooks/useNotificationCount.js");
+  assert.match(hook, /refetchInterval: 60 \* 1000,/);
+  const h = read("../src/components/ui/Header.jsx");
+  assert.match(h, /triggerRing\(false\);\s*pendingChimeRef\.current = true;/);
+  assert.match(h, /if \(pendingChimeRef\.current && countRef\.current > 0\) playChime\(\);/);
+  assert.match(h, /window\.addEventListener\("pointerdown", unlock\);/);
+  assert.match(h, /\} else if \(count > prev\) \{[\s\S]{0,200}triggerRing\(true\);/);
+});
+
+test("the 30-minute bell reminder chimes as well", () => {
+  const h = readFileSync(fileURLToPath(new URL("../src/components/ui/Header.jsx", import.meta.url)), "utf8");
+  assert.match(h, /if \(countRef\.current > 0\) \{[\s\S]{0,200}triggerRing\(true\);/);
+});

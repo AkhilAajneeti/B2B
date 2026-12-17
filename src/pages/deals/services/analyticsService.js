@@ -1,6 +1,7 @@
 import { projectExactLeadCondition } from "pages/campaigns/utils/leadScope";
 import { handleUnauthorized } from "services/session";
 import { API_BASE_URL } from "services/apiBase";
+import { isLeadVerifierOnly } from "utils/permission";
 
 
 const ESPO_BASE = `${API_BASE_URL}/Lead`;
@@ -215,7 +216,12 @@ export const filtersToWhereGroup = (filters = {}, { omitAttributes = [] } = {}) 
   // e.g. AssignedUserChart drops assignedUserId so it can show all reps; but
   // team scope is different (which TEAM's reps to show), so we keep it even
   // when assignedUserId is omitted.
-  if (Array.isArray(filters._teamUserIds)) {
+  //
+  // TeleCaller: the Client filter is the lead's OWN team — same rule as the
+  // leads list (leads.service), so the charts and the table agree.
+  if (filters.team && isLeadVerifierOnly()) {
+    where.push({ type: "linkedWith", attribute: "teams", value: [filters.team] });
+  } else if (Array.isArray(filters._teamUserIds)) {
     if (filters._teamUserIds.length === 0) {
       where.push({
         type: "equals",

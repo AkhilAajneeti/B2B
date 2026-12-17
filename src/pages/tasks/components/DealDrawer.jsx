@@ -386,6 +386,22 @@ const DealDrawer = ({
       reminders: [],
     };
 
+    // TeleCaller: the locked fields are not just greyed out, they are never
+    // SENT. Writing them back from the form would rewrite the task's teams to
+    // its first team only and wipe its reminders (the form keeps neither).
+    if (limited && mode !== "add") {
+      [
+        "assignedUserId",
+        "teamsIds",
+        "dateStart",
+        "dateEnd",
+        "parentType",
+        "parentId",
+        "attachmentsIds",
+        "reminders",
+      ].forEach((k) => delete payload[k]);
+    }
+
 
     try {
       if (mode === "add") {
