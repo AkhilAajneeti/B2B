@@ -1345,7 +1345,8 @@ export const fetchLeadsByIds = async (ids = []) => {
  * network response carried the description, email and phone the UI hides
  * (2026-12-17). The detail is fetched through the list endpoint instead, with
  * this whitelist, the same proven route the export uses (select + id filter).
- * Deliberately absent: description, phoneNumber, emailAddress, cWhatsapp.
+ * The description IS included: the aajneeti account reads it (read-only).
+ * Deliberately absent: phoneNumber, emailAddress, cWhatsapp.
  *
  * NOT access control: the token can still ask for more with curl. Only
  * field-level Read = no in the EspoCRM role closes that.
@@ -1364,6 +1365,7 @@ const MASKED_DETAIL_SELECT = [
   "modifiedByName",
   "cLeadVerification",
   "cLeadVerificationComment",
+  "description",
 ].join(",");
 
 export const fetchLeadsById = async (id) => {

@@ -249,15 +249,21 @@ test("the 30-minute bell reminder chimes as well", () => {
   assert.match(h, /if \(countRef\.current > 0\) \{[\s\S]{0,200}triggerRing\(true\);/);
 });
 
-test("masked account: lead detail fetched through a whitelist, no description / contact fields", () => {
+test("masked account: lead detail fetched through a whitelist — description yes, contact fields no", () => {
   const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
   const svc = read("../src/services/leads.service.js");
   const sel = svc.match(/const MASKED_DETAIL_SELECT = \[([\s\S]*?)\]\.join/)[1];
-  for (const f of ["description", "phoneNumber", "emailAddress", "cWhatsapp"]) assert.doesNotMatch(sel, new RegExp(`"${f}"`), f);
+  for (const f of ["phoneNumber", "emailAddress", "cWhatsapp"]) assert.doesNotMatch(sel, new RegExp(`"${f}"`), f);
+  assert.match(sel, /"description"/, "aajneeti reads the description");
   const list = svc.match(/const MASKED_LEAD_SELECT = \[([\s\S]*?)\]\.join/)[1];
   for (const f of ["description", "phoneNumber", "emailAddress", "cWhatsapp"]) assert.doesNotMatch(list, new RegExp(`"${f}"`), f);
   assert.match(svc, /if \(isMaskedUser\(\)\) \{\s*const params = new URLSearchParams\(\);[\s\S]{0,200}params\.append\("select", MASKED_DETAIL_SELECT\);/);
   const d = read("../src/pages/deals/components/DealDrawer.jsx");
   assert.match(d, /\{canEditDeal\(deal\) && !isAajneetiUser\(\) && \(\s*<button\s*type="button"\s*onClick=\{\(\) => startInlineEdit\("status"/);
   assert.match(d, /inlineField !== "description" && canEditDeal\(deal\) && !isAajneetiUser\(\)/);
+});
+
+test("drawer description comes from the full record, not the list row", () => {
+  const d = readFileSync(fileURLToPath(new URL("../src/pages/deals/components/DealDrawer.jsx", import.meta.url)), "utf8");
+  assert.match(d, /const inlineDescription = inlineEdits\.description \?\? leadData\?\.description;/);
 });

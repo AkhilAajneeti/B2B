@@ -1101,7 +1101,10 @@ const DealDrawer = ({
   }, [deal?.id]);
 
   const inlineStatus = inlineEdits.status ?? deal?.status;
-  const inlineDescription = inlineEdits.description ?? deal?.description;
+  // From the full record (leadData), not the list row: a restricted account's
+  // list rows carry no description, so the drawer read "None" for a lead that
+  // has one. aajneeti sees it read-only (no pencil) — 2026-12-17.
+  const inlineDescription = inlineEdits.description ?? leadData?.description;
 
   const startInlineEdit = (field, currentValue) => {
     setInlineField(field);
